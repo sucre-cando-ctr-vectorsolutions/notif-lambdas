@@ -1,0 +1,11 @@
+node_modules
+.env
+.DS_Store
+/.idea/copilot.data.migration.agent.xml
+/.idea/copilot.data.migration.ask2agent.xml
+/.idea/copilot.data.migration.edit.xml
+/failure-taxonomy.json
+/.idea/modules.xml
+/.idea/notif-lambdas.iml
+/.idea/vcs.xml
+/.idea/.gitignore
