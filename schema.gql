@@ -1,0 +1,299 @@
+﻿directive @limitVisibility(level: String) on FIELD_DEFINITION
+
+enum NotificationErrorCodes {
+  UNKNOWN
+  DATABASE_ERROR
+  NOT_FOUND
+  DUPLICATE_FOUND
+  EMPTY_RECORD
+  ALREADY_EXISTS
+  LIMIT_EXCEEDED
+  BAD_REQUEST
+  CONCURRENT_MODIFICATION
+  TOO_MANY_REQUESTS
+  INVALID_INPUT
+  CONFIGURATION_ERROR
+}
+
+enum NotificationsOrderByFields {
+    NotificationId
+}
+
+enum OrderByDirections {
+	Ascending
+    Descending
+}
+enum VerificationStatus {
+	FAILED
+    PENDING
+    SUCCESS
+}
+scalar DateTime
+
+type Notification @key(fields: "notificationId") {
+    notificationId: ID! 
+    senderAddress: String 
+    sendingIdentityId: ID 
+    replyTo: String
+    applicationId: ID! 
+    externalTenantId: String
+}
+
+type NotificationEdge {
+  cursor: String!
+  node: Notification
+}
+
+type NotificationConnection {
+  totalCount: Int
+  pageInfo: PageInfo!
+  pageCursors: [PageCursor]
+  edges: [NotificationEdge]
+  items: [Notification]
+}
+
+input NotificationFilterInput {
+  notificationId: ID!
+  applicationId: ID!
+  externalTenantId: String
+  createDateStart: DateTime
+  createDateEnd: DateTime
+}
+
+input NotificationsConnectionInput {
+	first: Int
+	last: Int
+	after: String
+	before: String
+    orderByField: NotificationsOrderByFields
+    orderByDirection: OrderByDirections
+    numberOfCursors: Int
+}
+
+input CreateNotificationInput {
+   senderAddress: String
+   sendingIdentityId: ID
+   replyTo: String
+   applicationId: ID!
+   externalTenantId: String
+}
+
+input UpdateNotificationInput {
+   notificationId: ID! 
+   senderAddress: String
+   sendingIdentityId: ID
+   replyTo: String
+   applicationId: ID
+   externalTenantId: String
+}
+
+enum EmailSuppressionReason {
+    COMPLAINT
+    BOUNCE
+}
+
+type EmailDeliveryEvent @key(fields: "emailDeliveryEventId") {
+  emailDeliveryEventId: ID!
+  emailMessageId: ID
+  eventTime: DateTime
+  eventType: EmailStatus
+  bounceType: String                                             
+  bounceSubType: String
+  bounceStatusCode: String
+  bounceDiagnosticCode: String
+  complaintType: String
+  delayType: String
+  errorCode: String
+  applicationId: ID!
+  externalTenantId: String
+}
+
+type EmailSuppression @key(fields: "emailSuppressionId") {
+    emailSuppressionId: ID!
+    sendingDomain: String 
+    notificationId: ID 
+    emailAddress: String 
+    reason: EmailSuppressionReason
+}
+
+enum SendingIdentityRestrictionType {
+    ALLOW
+    DENY
+}
+
+enum SendingIdentityType {
+    EMAILADDRESS
+    EMAILDOMAIN
+}
+
+type SendingIdentity @key(fields: "sendingIdentityId") {
+    sendingIdentityId: ID!
+    sender: String!
+    identityType: SendingIdentityType!
+    awsArn: String    
+    VerificationStatus: String
+    restrictions: [SendingIdentityRestriction]!
+    ownership: [SendingIdentityOwnership]!
+    dnsRecords: [SendingIdentityDnsRecord]
+}
+
+type SendingIdentityOwnership @key(fields: "sendingIdentityOwnershipId") {
+  sendingIdentityOwnershipId: ID!
+  sendingIdentityId: ID!
+  applicationId: ID!
+  externalTenantId: String
+}
+
+type SendingIdentityRestriction @key(fields: "sendingIdentityRestrictionId") {
+  sendingIdentityRestrictionId: ID!
+  sendingIdentityId: ID!
+  restrictionsType: SendingIdentityRestrictionType
+  emailDomain: String
+}
+
+type SendNotificationError{
+  message: String!
+  errorCode: NotificationErrorCodes!
+  correlationId: ID!
+}
+
+type SendingIdentityDnsRecord {
+  domain: String!
+  value: String!
+  type: String!
+}
+
+type EmailNotification {
+  notificationId: ID!
+  applicationId: ID!
+  externalTenantId: String
+  sendingIdentityId: ID!
+  senderAddress: String!
+  replyTo: String
+  emailMessages: [EmailMessage!]!
+}
+
+type EmailMessage {
+  emailMessageId: ID!
+  notificationId: ID!
+  recipientAddress: String!
+  externalUserId: String
+  messageId: String
+  status: EmailStatus!
+  statusDateTime: DateTime!
+  subject: String!
+  body: EmailBody!
+  applicationId: ID!
+  externalTenantId: String
+}
+
+input EmailBodyInput {
+  html: String
+  text: String
+}
+
+type EmailBody {
+  html: String
+  text: String
+}
+
+enum EmailStatus {
+  SUBMITTED
+  INTRANSIT
+  BOUNCE
+  COMPLAINT
+  DELIVERY
+  DELIVERYDELAY
+  REJECT
+  SUPPRESSED
+  ERROR
+}
+
+input SendingIdentityInput {
+  sendingIdentityId: ID
+  sender: String!
+  awsArn: String
+  identityType: SendingIdentityType!
+  restrictions: [SendingIdentityRestrictionsInput]
+  ownership: [SendingIdentityOwnershipInput]!
+}
+
+input SendingIdentityRestrictionsInput {
+  restrictionsType: SendingIdentityRestrictionType!
+  emailDomain: [String]!
+}
+
+input SendingIdentityOwnershipInput {
+  applicationId: ID!
+  externalTenantId: String
+}
+
+input SendingIdentityFilterInput {
+  applicationId: ID!
+  externalTenantId: String
+  verificationStatus: VerificationStatus
+}
+
+input UpdateSendingIdentityOwnershipInput {
+  sendingIdentityId: ID!
+  ownership: [SendingIdentityOwnershipInput!]!
+}
+
+input UpdateSendingIdentityRestrictionsInput {
+  sendingIdentityId: ID!
+  restrictions: SendingIdentityRestrictionsInput
+}
+
+input SendEmailNotificationInput {
+  applicationId: ID!
+  externalTenantId: String
+  senderAddress: String!
+  replyTo: String
+  subject: String!
+  body: EmailBodyInput!
+  recipients: [EmailRecipientInput!]!
+}
+
+input EmailRecipientInput {
+  emailAddress: String!
+  externalUserId: String
+}
+
+extend type Mutation { 
+  deleteNotification(notificationId: ID!): ID @limitVisibility(level: "testing")
+  createSendingIdentity(input: SendingIdentityInput): SendingIdentityResult
+  updateSendingIdentityRestrictions(input: UpdateSendingIdentityRestrictionsInput) : SendingIdentityResult
+  deleteSendingIdentity(sendingIdentityId: ID): DeleteSendingIdentityResult
+  updateSendingIdentityOwnership(input: UpdateSendingIdentityOwnershipInput) : SendingIdentityResult
+  sendEmailNotification(input: SendEmailNotificationInput): EmailNotificationResult
+}
+
+extend type Query {
+  notifications(filter: NotificationFilterInput): [Notification]
+  notification(id: ID): Notification
+  sendingIdentities(filter: SendingIdentityFilterInput): [SendingIdentity]
+  emailDeliveryEvents(emailMessageId: ID!): [EmailDeliveryEvent]
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+type PageCursor {
+  cursor: String!
+  forward: Boolean!
+  pageNumber: Int!
+  isCurrent: Boolean!
+  lastPage: Boolean!
+}
+
+type DeleteSendingIdentity {
+  sendingIdentityId: ID!
+}
+
+union SendingIdentityResult = SendingIdentity | SendNotificationError
+union DeleteSendingIdentityResult = DeleteSendingIdentity | SendNotificationError
+union EmailNotificationResult = EmailNotification | SendNotificationError
