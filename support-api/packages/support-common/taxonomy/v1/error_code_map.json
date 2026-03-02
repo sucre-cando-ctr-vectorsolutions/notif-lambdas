@@ -1,0 +1,25 @@
+{
+  "_comment": "Maps errorCode values from GraphQL events to canonical taxonomy causes",
+
+  "UNKNOWN":                "UNKNOWN",
+  "DATABASE_ERROR":         "TRANSIENT_NETWORK",
+  "NOT_FOUND":              "UNKNOWN",
+  "DUPLICATE_FOUND":        "UNKNOWN",
+  "EMPTY_RECORD":           "UNKNOWN",
+  "ALREADY_EXISTS":         "UNKNOWN",
+  "LIMIT_EXCEEDED":         "THROTTLED",
+  "BAD_REQUEST":            "SENDER_CONFIG",
+  "CONCURRENT_MODIFICATION":"TRANSIENT_NETWORK",
+  "TOO_MANY_REQUESTS":      "THROTTLED",
+  "INVALID_INPUT":          "SENDER_CONFIG",
+  "CONFIGURATION_ERROR":    "SENDER_CONFIG",
+
+  "MailboxFull":            "BOUNCE_SOFT",
+  "MessageTooLarge":        "BOUNCE_HARD",
+  "ContentRejected":        "REJECT_POLICY",
+  "AttachmentRejected":     "REJECT_POLICY",
+  "AccountSuspended":       "SENDER_CONFIG",
+  "AccountThrottled":       "THROTTLED",
+  "DomainNotVerified":      "SENDER_CONFIG",
+  "InvalidDomain":          "SENDER_CONFIG"
+}

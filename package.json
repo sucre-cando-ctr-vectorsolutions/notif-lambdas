@@ -5,7 +5,13 @@
   "engines": {
     "node": ">=20"
   },
+  "scripts": {
+    "mock": "node mock-graphql-server.js"
+  },
   "dependencies": {
     "dotenv": "^17.2.3"
+  },
+  "devDependencies": {
+    "graphql": "^16.10.0"
   }
 }

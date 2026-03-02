@@ -1,0 +1,155 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Support API — email/notification troubleshooting HTTP API.
+  Deployed as two Lambda functions behind API Gateway, sharing a Lambda Layer.
+
+# ── Parameters ─────────────────────────────────────────────────────────────────
+Parameters:
+  GraphqlEndpoint:
+    Type: String
+    Description: URL of the Notifications GraphQL service
+
+  GraphqlAuthHeaderName:
+    Type: String
+    Default: x-vtp-principal
+    Description: Header name used to authenticate with the GraphQL service
+
+  GraphqlAuthHeaderValue:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Value for the GraphQL auth header (treated as a secret)
+
+  OktaIssuer:
+    Type: String
+    Default: ""
+    Description: Okta OAuth2 issuer URL (e.g. https://org.okta.com/oauth2/default)
+
+  OktaAudience:
+    Type: String
+    Default: api://support-api
+    Description: Expected JWT audience claim
+
+  MaxTimeWindowDays:
+    Type: Number
+    Default: 90
+
+  MaxRecipients:
+    Type: Number
+    Default: 25
+
+  MaxPageSize:
+    Type: Number
+    Default: 50
+
+# ── Globals ────────────────────────────────────────────────────────────────────
+Globals:
+  Function:
+    Runtime: nodejs18.x
+    MemorySize: 256
+    Timeout: 30
+    Architectures:
+      - x86_64
+    Layers:
+      - !Ref SupportCommonLayer
+    Environment:
+      Variables:
+        NODE_ENV:                  production
+        GRAPHQL_ENDPOINT:          !Ref GraphqlEndpoint
+        GRAPHQL_AUTH_HEADER_NAME:  !Ref GraphqlAuthHeaderName
+        GRAPHQL_AUTH_HEADER_VALUE: !Ref GraphqlAuthHeaderValue
+        OKTA_ISSUER:               !Ref OktaIssuer
+        OKTA_AUDIENCE:             !Ref OktaAudience
+        TAXONOMY_VERSION:          v1
+        MAX_TIME_WINDOW_DAYS:      !Sub "${MaxTimeWindowDays}"
+        MAX_RECIPIENTS:            !Sub "${MaxRecipients}"
+        MAX_PAGE_SIZE:             !Sub "${MaxPageSize}"
+
+# ── Resources ──────────────────────────────────────────────────────────────────
+Resources:
+
+  # Lambda Layer — support-common shared library
+  # Build with: npm run build:layer (creates packages/support-common/layer/)
+  # Layer structure: nodejs/node_modules/support-common/...
+  SupportCommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: support-common
+      Description: Shared support-common library (classifier, GraphQL client, auth, guardrails)
+      ContentUri: ../../../../packages/support-common/layer/
+      CompatibleRuntimes:
+        - nodejs18.x
+      RetentionPolicy: Retain
+
+  # API Gateway
+  SupportApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      Description: Support API for email notification troubleshooting
+      Cors:
+        AllowMethods: "'POST,GET,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization,X-Request-Id'"
+        AllowOrigin:  "'*'"
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod:   "*"
+          ThrottlingBurstLimit: 50
+          ThrottlingRateLimit:  20
+
+  # POST /search
+  SearchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: support-api-search
+      Description:  Search notifications by time range, recipient, etc.
+      Handler:      src/lambdas/search.handler
+      CodeUri:      ../
+      Events:
+        SearchPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SupportApi
+            Path:      /search
+            Method:    POST
+
+  # GET /timeline/{messageId}
+  TimelineFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: support-api-timeline
+      Description:  Fetch a message's delivery timeline and run deterministic classification.
+      Handler:      src/lambdas/timeline.handler
+      CodeUri:      ../
+      Events:
+        TimelineGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SupportApi
+            Path:      /timeline/{messageId}
+            Method:    GET
+
+# ── Outputs ────────────────────────────────────────────────────────────────────
+Outputs:
+  ApiBaseUrl:
+    Description: Support API base URL
+    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1"
+
+  SearchEndpoint:
+    Description: POST /search endpoint
+    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/search"
+
+  TimelineEndpoint:
+    Description: GET /timeline/{messageId} endpoint
+    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/timeline/{messageId}"
+
+  SupportCommonLayerArn:
+    Description: ARN of the support-common Lambda Layer
+    Value: !Ref SupportCommonLayer
+
+  SearchFunctionArn:
+    Value: !GetAtt SearchFunction.Arn
+
+  TimelineFunctionArn:
+    Value: !GetAtt TimelineFunction.Arn

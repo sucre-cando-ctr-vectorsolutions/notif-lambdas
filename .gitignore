@@ -9,3 +9,4 @@ node_modules
 /.idea/notif-lambdas.iml
 /.idea/vcs.xml
 /.idea/.gitignore
+/.idea/copilot.data.migration.ask.xml

@@ -1,0 +1,23 @@
+{
+  "name": "support-api",
+  "version": "1.0.0",
+  "main": "src/lambdas/search.js",
+  "scripts": {
+    "dev": "node -r dotenv/config src/express/server.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "support-common": "*"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nock": "^13.5.0",
+    "supertest": "^7.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": ["**/test/**/*.spec.js"]
+  }
+}

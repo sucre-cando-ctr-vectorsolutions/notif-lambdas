@@ -1,0 +1,19 @@
+{
+  "_comment": "Maps delayType / bounceSubType pattern strings to canonical taxonomy causes",
+
+  "InternalFailure":                "TRANSIENT_NETWORK",
+  "General":                        "TRANSIENT_NETWORK",
+  "MailboxFull":                    "BOUNCE_SOFT",
+  "SpamDetected":                   "REJECT_POLICY",
+  "RecipientThrottled":             "THROTTLED",
+  "SendingAccountThrottled":        "THROTTLED",
+  "SendingAccountSuspended":        "SENDER_CONFIG",
+  "SendingAccountReputationIssue":  "SENDER_CONFIG",
+  "ConfigurationResponseRedirect":  "SENDER_CONFIG",
+  "DailyMessageQuotaExceeded":      "THROTTLED",
+  "MaxSendingRateExceeded":         "THROTTLED",
+  "ContentDetectionFailed":         "REJECT_POLICY",
+  "TransientCommunicationFailure":  "TRANSIENT_NETWORK",
+  "AttachmentRejected":             "REJECT_POLICY",
+  "AccountDailyQuotaExceeded":      "THROTTLED"
+}

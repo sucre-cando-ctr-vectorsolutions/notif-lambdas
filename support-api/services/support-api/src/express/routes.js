@@ -1,0 +1,49 @@
+'use strict';
+
+const { Router } = require('express');
+const { makeLogger }       = require('support-common/src/util/logger');
+const { getRequestId }     = require('support-common/src/util/requestId');
+const { toErrorResponse }  = require('support-common/src/util/errors');
+const { verifyToken }      = require('support-common/src/auth/oktaJwt');
+const { adapt }            = require('./lambdaAdapter');
+
+const searchHandler   = require('../lambdas/search');
+const timelineHandler = require('../lambdas/timeline');
+
+const router = Router();
+
+// ── Auth middleware ───────────────────────────────────────────────────────────
+
+async function authMiddleware(req, res, next) {
+  const requestId = getRequestId(null, req.headers);
+  req.requestId   = requestId;
+  req.logger      = makeLogger(requestId);
+
+  try {
+    req.tokenPayload = await verifyToken(req.headers['authorization']);
+    next();
+  } catch (err) {
+    const { statusCode, body } = toErrorResponse(requestId, err);
+    return res.status(statusCode).json(body);
+  }
+}
+
+// ── Routes ────────────────────────────────────────────────────────────────────
+
+router.post('/search', authMiddleware, async (req, res, next) => {
+  try {
+    await adapt(searchHandler.handler, req, res);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/timeline/:messageId', authMiddleware, async (req, res, next) => {
+  try {
+    await adapt(timelineHandler.handler, req, res, req.params);
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

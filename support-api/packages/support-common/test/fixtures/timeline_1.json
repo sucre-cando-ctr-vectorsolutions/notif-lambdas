@@ -1,0 +1,31 @@
+{
+  "_description": "Successfully delivered message with a transient delay",
+  "events": [
+    {
+      "eventId":   "evt-001",
+      "eventType": "SUBMITTED",
+      "eventTime": "2024-01-15T10:00:00Z"
+    },
+    {
+      "eventId":   "evt-002",
+      "eventType": "INTRANSIT",
+      "eventTime": "2024-01-15T10:00:05Z"
+    },
+    {
+      "eventId":    "evt-003",
+      "eventType":  "DELIVERYDELAY",
+      "eventTime":  "2024-01-15T10:05:00Z",
+      "delayType":  "General"
+    },
+    {
+      "eventId":   "evt-004",
+      "eventType": "DELIVERY",
+      "eventTime": "2024-01-15T10:10:00Z"
+    }
+  ],
+  "expected": {
+    "terminalCause":     "DELIVERED",
+    "contributingCauses": ["TRANSIENT_NETWORK"],
+    "confidence":        1.0
+  }
+}

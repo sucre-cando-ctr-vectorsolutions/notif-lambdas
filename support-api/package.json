@@ -1,0 +1,17 @@
+{
+  "name": "notif-support-api",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=services/support-api",
+    "test": "npm run test --workspaces --if-present",
+    "build:layer": "npm run build:layer --workspace=packages/support-common"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
