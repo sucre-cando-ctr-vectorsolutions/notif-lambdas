@@ -3,34 +3,42 @@
 const { makeLogger }      = require('support-common/src/util/logger');
 const { getRequestId }    = require('support-common/src/util/requestId');
 const { toErrorResponse } = require('support-common/src/util/errors');
-const { verifyToken, assertTenantAccess } = require('support-common/src/auth/oktaJwt');
-const { validateTimelineInput }           = require('support-common/src/guardrails/validate');
-const { executeQuery }                    = require('support-common/src/graphql/client');
-const { NOTIFICATION_TIMELINE }           = require('support-common/src/graphql/queries');
-const { classify }                        = require('support-common/src/classifier');
+const { verifyToken }     = require('support-common/src/auth/oktaJwt');
+const { validateTimelineInput }  = require('support-common/src/guardrails/validate');
+const { executeQuery }           = require('support-common/src/graphql/client');
+const { EMAIL_MESSAGE_TIMELINE } = require('support-common/src/graphql/queries');
+const { classify }               = require('support-common/src/classifier');
 
 /**
- * Lambda handler for GET /timeline/:messageId
+ * Lambda handler for GET /messages/:messageId/timeline
  *
  * Path parameter messageId is in event.pathParameters.
- * Tenant / app scope is in event.queryStringParameters.
+ * year and month are required query parameters.
  */
 async function handler(event, context) {
   const requestId = getRequestId(context, event.headers || {});
   const logger    = makeLogger(requestId);
   const start     = Date.now();
 
-  const messageId     = (event.pathParameters || {}).messageId;
-  const qs            = event.queryStringParameters || {};
-  const applicationId = qs.applicationId;
-  const tenantId      = qs.tenantId;
+  const messageId = (event.pathParameters || {}).messageId;
+  const qs        = event.queryStringParameters || {};
+  const { year, month } = qs;
 
   logger.info('timeline_start', { messageId });
 
   // ── Auth ────────────────────────────────────────────────────────────────────
-  let tokenPayload;
+  let tokenPayload; // eslint-disable-line no-unused-vars
   try {
-    tokenPayload = await verifyToken((event.headers || {})['authorization']);
+    const authorizerPayload = event.requestContext &&
+      event.requestContext.authorizer &&
+      event.requestContext.authorizer.tokenPayload;
+    if (authorizerPayload) {
+      tokenPayload = typeof authorizerPayload === 'string'
+        ? JSON.parse(authorizerPayload)
+        : authorizerPayload;
+    } else {
+      tokenPayload = await verifyToken((event.headers || {})['authorization']);
+    }
   } catch (err) {
     const { statusCode, body: errBody } = toErrorResponse(requestId, err);
     return { statusCode, body: JSON.stringify(errBody) };
@@ -38,15 +46,7 @@ async function handler(event, context) {
 
   // ── Validate ────────────────────────────────────────────────────────────────
   try {
-    validateTimelineInput({ applicationId, tenantId, messageId });
-  } catch (err) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
-  }
-
-  // ── Tenant scoping ──────────────────────────────────────────────────────────
-  try {
-    assertTenantAccess(tokenPayload, tenantId);
+    validateTimelineInput({ messageId, year, month });
   } catch (err) {
     const { statusCode, body: errBody } = toErrorResponse(requestId, err);
     return { statusCode, body: JSON.stringify(errBody) };
@@ -56,8 +56,8 @@ async function handler(event, context) {
   let gqlData, gqlMs;
   try {
     const result = await executeQuery(
-      NOTIFICATION_TIMELINE,
-      { applicationId, tenantId, messageId },
+      EMAIL_MESSAGE_TIMELINE,
+      { input: { emailMessageId: messageId, year: parseInt(year, 10), month: parseInt(month, 10) } },
       { logger, requestId },
     );
     gqlData = result.data;
@@ -68,23 +68,34 @@ async function handler(event, context) {
     return { statusCode, body: JSON.stringify(errBody) };
   }
 
-  const timelineResult = (gqlData && gqlData.notificationTimeline) || {};
-  const rawEvents      = timelineResult.events  || [];
-  const message        = timelineResult.message || {};
+  const timelineResult = (gqlData && gqlData.emailMessageTimeline) || {};
+
+  // 404 if message not found
+  if (!timelineResult.emailMessage) {
+    const { statusCode, body: errBody } = toErrorResponse(requestId, {
+      code: 'NOT_FOUND', message: `Message ${messageId} not found`, statusCode: 404,
+    });
+    return { statusCode, body: JSON.stringify(errBody) };
+  }
+
+  const rawEvents    = timelineResult.emailDeliveryEvents || [];
+  const emailMessage = timelineResult.emailMessage;
 
   // ── Classify ────────────────────────────────────────────────────────────────
-  let classification;
+  let overallClassification;
   try {
-    classification = classify(rawEvents);
+    overallClassification = classify(rawEvents);
   } catch (err) {
     logger.warn('classification_failed', { error: err.message });
-    classification = {
+    overallClassification = {
       taxonomyVersion:     'v1',
       terminalCause:       'UNKNOWN',
       contributingCauses:  [],
       confidence:          0,
       explanation:         'Classification failed due to an internal error.',
       nextSteps:           [],
+      rawDiagnostic:       null,
+      classificationBasis: null,
     };
   }
 
@@ -93,23 +104,22 @@ async function handler(event, context) {
     totalMs,
     gqlMs,
     eventCount:    rawEvents.length,
-    terminalCause: classification.terminalCause,
+    terminalCause: overallClassification.terminalCause,
   });
 
   const response = {
     requestId,
-    message: {
-      messageId:         message.messageId         || messageId,
-      recipient:         message.recipient         || null,
-      senderAddress:     message.senderAddress     || null,
-      subject:           message.subject           || null,
-      createdAt:         message.createdAt         || null,
-      applicationId:     message.applicationId     || applicationId,
-      tenantId:          message.tenantId          || tenantId,
-      providerMessageId: message.providerMessageId || null,
+    emailMessage: {
+      emailMessageId:   emailMessage.emailMessageId   || messageId,
+      recipientAddress: emailMessage.recipientAddress || null,
+      senderAddress:    emailMessage.senderAddress    || null,
+      subject:          emailMessage.subject          || null,
+      statusDateTime:   emailMessage.statusDateTime   || null,
+      externalTenantId: emailMessage.externalTenantId || null,
+      externalUserId:   emailMessage.externalUserId   || null,
     },
-    timeline:       rawEvents,
-    classification,
+    timeline: rawEvents.map(event => ({ event, classification: null })),
+    overallClassification,
   };
 
   return { statusCode: 200, body: JSON.stringify(response) };

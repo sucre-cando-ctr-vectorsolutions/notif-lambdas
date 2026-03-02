@@ -6,10 +6,12 @@ const { toErrorResponse } = require('support-common/src/util/errors');
 const { verifyToken, assertTenantAccess } = require('support-common/src/auth/oktaJwt');
 const { validateSearchInput }             = require('support-common/src/guardrails/validate');
 const { executeQuery }                    = require('support-common/src/graphql/client');
-const { SEARCH_NOTIFICATIONS }            = require('support-common/src/graphql/queries');
+const { SEARCH_EMAIL_MESSAGES }           = require('support-common/src/graphql/queries');
+
+const APPLICATION_ID = process.env.APPLICATION_ID || '';
 
 /**
- * Lambda handler for POST /search
+ * Lambda handler for GET /messages/search
  *
  * Accepts API Gateway proxy event.  Also called directly by Express via the
  * lambdaAdapter, which builds an equivalent event object.
@@ -21,32 +23,31 @@ async function handler(event, context) {
 
   logger.info('search_start', { path: event.path });
 
-  // ── Parse body ─────────────────────────────────────────────────────────────
-  let body;
-  try {
-    body = typeof event.body === 'string'
-      ? JSON.parse(event.body)
-      : (event.body || {});
-  } catch {
-    const { statusCode, body: err } = toErrorResponse(requestId, {
-      code: 'VALIDATION_ERROR', message: 'Request body must be valid JSON', statusCode: 400,
-    });
-    return { statusCode, body: JSON.stringify(err) };
-  }
-
   // ── Auth ────────────────────────────────────────────────────────────────────
   let tokenPayload;
   try {
-    tokenPayload = await verifyToken((event.headers || {})['authorization']);
+    // Lambda authorizer sets tokenPayload; fall back to inline JWT verification
+    const authorizerPayload = event.requestContext &&
+      event.requestContext.authorizer &&
+      event.requestContext.authorizer.tokenPayload;
+    if (authorizerPayload) {
+      tokenPayload = typeof authorizerPayload === 'string'
+        ? JSON.parse(authorizerPayload)
+        : authorizerPayload;
+    } else {
+      tokenPayload = await verifyToken((event.headers || {})['authorization']);
+    }
   } catch (err) {
     const { statusCode, body: errBody } = toErrorResponse(requestId, err);
     return { statusCode, body: JSON.stringify(errBody) };
   }
 
-  // ── Validate guardrails ─────────────────────────────────────────────────────
+  // ── Parse + validate query params ──────────────────────────────────────────
+  const qs = event.queryStringParameters || {};
+
   let params;
   try {
-    params = validateSearchInput(body);
+    params = validateSearchInput(qs);
   } catch (err) {
     const { statusCode, body: errBody } = toErrorResponse(requestId, err);
     return { statusCode, body: JSON.stringify(errBody) };
@@ -54,7 +55,7 @@ async function handler(event, context) {
 
   // ── Tenant scoping ──────────────────────────────────────────────────────────
   try {
-    assertTenantAccess(tokenPayload, params.tenantId);
+    assertTenantAccess(tokenPayload, params.externalTenantId);
   } catch (err) {
     const { statusCode, body: errBody } = toErrorResponse(requestId, err);
     return { statusCode, body: JSON.stringify(errBody) };
@@ -64,16 +65,19 @@ async function handler(event, context) {
   let gqlData, gqlMs;
   try {
     const result = await executeQuery(
-      SEARCH_NOTIFICATIONS,
+      SEARCH_EMAIL_MESSAGES,
       {
-        applicationId: params.applicationId,
-        tenantId:      params.tenantId,
-        from:          params.from,
-        to:            params.to,
-        recipients:    params.recipients,
-        page:          params.page,
-        pageSize:      params.pageSize,
-        filters:       params.filters,
+        input: {
+          applicationId:    APPLICATION_ID,
+          externalTenantId: params.externalTenantId,
+          year:             params.year,
+          month:            params.month,
+          dateFrom:         params.dateFrom,
+          dateTo:           params.dateTo,
+          recipients:       params.recipients,
+          page:             params.page,
+          pageSize:         params.pageSize,
+        },
       },
       { logger, requestId },
     );
@@ -86,26 +90,26 @@ async function handler(event, context) {
   }
 
   const totalMs      = Date.now() - start;
-  const searchResult = (gqlData && gqlData.searchNotifications) || { items: [], pageInfo: {} };
-  const pi           = searchResult.pageInfo || {};
+  const searchResult = (gqlData && gqlData.searchEmailMessages) || { messages: [], pagination: {} };
+  const pg           = searchResult.pagination || {};
 
-  logger.info('search_complete', { totalMs, gqlMs, itemCount: (searchResult.items || []).length });
+  logger.info('search_complete', { totalMs, gqlMs, messageCount: (searchResult.messages || []).length });
 
   const response = {
     requestId,
-    items: (searchResult.items || []).map(item => ({
-      messageId:         item.messageId         || null,
-      recipient:         item.recipient         || null,
-      createdAt:         item.createdAt         || null,
-      lastEventAt:       item.lastEventAt       || null,
-      lastStatus:        item.lastStatus        || null,
-      providerMessageId: item.providerMessageId || null,
+    messages: (searchResult.messages || []).map(item => ({
+      emailMessageId:   item.emailMessageId   || null,
+      recipientAddress: item.recipientAddress || null,
+      externalUserId:   item.externalUserId   || null,
+      externalTenantId: item.externalTenantId || null,
+      statusDateTime:   item.statusDateTime   || null,
+      lastEventType:    item.lastEventType    || null,
     })),
-    pageInfo: {
-      page:       pi.page       ?? params.page,
-      pageSize:   pi.pageSize   ?? params.pageSize,
-      hasNext:    pi.hasNext    ?? false,
-      totalCount: pi.totalCount ?? null,
+    pagination: {
+      page:       pg.page       ?? params.page,
+      pageSize:   pg.pageSize   ?? params.pageSize,
+      hasNext:    pg.hasNext    ?? false,
+      totalCount: pg.totalCount ?? null,
     },
   };
 

@@ -31,9 +31,10 @@ Parameters:
     Default: api://support-api
     Description: Expected JWT audience claim
 
-  MaxTimeWindowDays:
-    Type: Number
-    Default: 90
+  ApplicationId:
+    Type: String
+    Default: val-support-api
+    Description: Application identifier forwarded to the GraphQL service
 
   MaxRecipients:
     Type: Number
@@ -41,13 +42,13 @@ Parameters:
 
   MaxPageSize:
     Type: Number
-    Default: 50
+    Default: 100
 
 # ── Globals ────────────────────────────────────────────────────────────────────
 Globals:
   Function:
-    Runtime: nodejs18.x
-    MemorySize: 256
+    Runtime: nodejs20.x
+    MemorySize: 512
     Timeout: 30
     Architectures:
       - x86_64
@@ -62,7 +63,7 @@ Globals:
         OKTA_ISSUER:               !Ref OktaIssuer
         OKTA_AUDIENCE:             !Ref OktaAudience
         TAXONOMY_VERSION:          v1
-        MAX_TIME_WINDOW_DAYS:      !Sub "${MaxTimeWindowDays}"
+        APPLICATION_ID:            !Ref ApplicationId
         MAX_RECIPIENTS:            !Sub "${MaxRecipients}"
         MAX_PAGE_SIZE:             !Sub "${MaxPageSize}"
 
@@ -79,8 +80,19 @@ Resources:
       Description: Shared support-common library (classifier, GraphQL client, auth, guardrails)
       ContentUri: ../../../../packages/support-common/layer/
       CompatibleRuntimes:
-        - nodejs18.x
+        - nodejs20.x
       RetentionPolicy: Retain
+
+  # Lambda Authorizer — validates Okta JWT, injects tokenPayload into context
+  AuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: support-api-authorizer
+      Description:  Validates Okta JWT and returns an IAM allow/deny policy.
+      Handler:      src/lambdas/authorizer.handler
+      CodeUri:      ../
+      MemorySize:   256
+      Timeout:      10
 
   # API Gateway
   SupportApi:
@@ -88,8 +100,16 @@ Resources:
     Properties:
       StageName: v1
       Description: Support API for email notification troubleshooting
+      Auth:
+        DefaultAuthorizer: SupportAuthorizer
+        Authorizers:
+          SupportAuthorizer:
+            FunctionArn: !GetAtt AuthorizerFunction.Arn
+            Identity:
+              Header: Authorization
+            AuthorizerResultTtlInSeconds: 300
       Cors:
-        AllowMethods: "'POST,GET,OPTIONS'"
+        AllowMethods: "'GET,OPTIONS'"
         AllowHeaders: "'Content-Type,Authorization,X-Request-Id'"
         AllowOrigin:  "'*'"
       MethodSettings:
@@ -98,23 +118,23 @@ Resources:
           ThrottlingBurstLimit: 50
           ThrottlingRateLimit:  20
 
-  # POST /search
+  # GET /messages/search
   SearchFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: support-api-search
-      Description:  Search notifications by time range, recipient, etc.
+      Description:  Search email messages by partition (year/month), tenant, and optional filters.
       Handler:      src/lambdas/search.handler
       CodeUri:      ../
       Events:
-        SearchPost:
+        SearchGet:
           Type: Api
           Properties:
             RestApiId: !Ref SupportApi
-            Path:      /search
-            Method:    POST
+            Path:      /messages/search
+            Method:    GET
 
-  # GET /timeline/{messageId}
+  # GET /messages/{messageId}/timeline
   TimelineFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -127,7 +147,7 @@ Resources:
           Type: Api
           Properties:
             RestApiId: !Ref SupportApi
-            Path:      /timeline/{messageId}
+            Path:      /messages/{messageId}/timeline
             Method:    GET
 
 # ── Outputs ────────────────────────────────────────────────────────────────────
@@ -137,16 +157,19 @@ Outputs:
     Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1"
 
   SearchEndpoint:
-    Description: POST /search endpoint
-    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/search"
+    Description: GET /messages/search endpoint
+    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/messages/search"
 
   TimelineEndpoint:
-    Description: GET /timeline/{messageId} endpoint
-    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/timeline/{messageId}"
+    Description: GET /messages/{messageId}/timeline endpoint
+    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/messages/{messageId}/timeline"
 
   SupportCommonLayerArn:
     Description: ARN of the support-common Lambda Layer
     Value: !Ref SupportCommonLayer
+
+  AuthorizerFunctionArn:
+    Value: !GetAtt AuthorizerFunction.Arn
 
   SearchFunctionArn:
     Value: !GetAtt SearchFunction.Arn

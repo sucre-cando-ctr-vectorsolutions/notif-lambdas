@@ -26,34 +26,58 @@ function _classifyBounce(event) {
   if (bt === 'permanent')    return 'BOUNCE_HARD';
   if (bt === 'transient')    return 'BOUNCE_SOFT';
   if (bt === 'undetermined') return 'BOUNCE_SOFT';
-  // No bounce type info — default conservative soft
   return 'BOUNCE_SOFT';
 }
 
 /**
- * Maps a single normalized event to a canonical taxonomy cause string,
- * or null if the event type is not classifiable as a terminal/contributing cause.
+ * Maps a single normalized event to a classification result object,
+ * or null if the event is not classifiable.
+ *
+ * @returns {{ cause: string, rawDiagnostic: string|null, classificationBasis: string }|null}
  */
 function classifyEvent(event, taxonomy) {
   const { errorCodeMap, patternMap } = taxonomy;
   const et = event.eventType;
 
-  if (et === 'DELIVERED')  return 'DELIVERED';
-  if (et === 'COMPLAINT')  return 'COMPLAINT';
-  if (et === 'SUPPRESSED') return 'SUPPRESSED';
-  if (et === 'REJECT')     return 'REJECT_POLICY';
-  if (et === 'BOUNCE')     return _classifyBounce(event);
+  if (et === 'DELIVERED') {
+    return { cause: 'DELIVERED', rawDiagnostic: null, classificationBasis: 'eventType=DELIVERED' };
+  }
+  if (et === 'COMPLAINT') {
+    return { cause: 'COMPLAINT', rawDiagnostic: null, classificationBasis: 'eventType=COMPLAINT' };
+  }
+  if (et === 'SUPPRESSED') {
+    return { cause: 'SUPPRESSED', rawDiagnostic: null, classificationBasis: 'eventType=SUPPRESSED' };
+  }
+  if (et === 'REJECT') {
+    return { cause: 'REJECT_POLICY', rawDiagnostic: null, classificationBasis: 'eventType=REJECT' };
+  }
+
+  if (et === 'BOUNCE') {
+    const cause  = _classifyBounce(event);
+    const parts  = ['eventType=BOUNCE'];
+    if (event.bounceType)       parts.push(`bounceType=${event.bounceType}`);
+    if (event.bounceStatusCode) parts.push(`bounceStatusCode=${event.bounceStatusCode}`);
+    return {
+      cause,
+      rawDiagnostic:       event.bounceDiagnosticCode || null,
+      classificationBasis: parts.join(', '),
+    };
+  }
 
   if (et === 'ERROR') {
-    const ec = event.errorCode;
-    if (ec && errorCodeMap[ec]) return errorCodeMap[ec];
-    return 'UNKNOWN';
+    const ec    = event.errorCode;
+    const cause = (ec && errorCodeMap[ec]) ? errorCodeMap[ec] : 'UNKNOWN';
+    const parts = ['eventType=ERROR'];
+    if (ec) parts.push(`errorCode=${ec}`);
+    return { cause, rawDiagnostic: null, classificationBasis: parts.join(', ') };
   }
 
   if (et === 'DELAY') {
-    const dt = event.delayType;
-    if (dt && patternMap[dt]) return patternMap[dt];
-    return 'THROTTLED';
+    const dt    = event.delayType;
+    const cause = (dt && patternMap[dt]) ? patternMap[dt] : 'THROTTLED';
+    const parts = ['eventType=DELAY'];
+    if (dt) parts.push(`delayType=${dt}`);
+    return { cause, rawDiagnostic: null, classificationBasis: parts.join(', ') };
   }
 
   // SUBMITTED / IN_TRANSIT / UNKNOWN → not directly classifiable
@@ -79,9 +103,7 @@ function computeConfidence(terminalCause, contributingCauses, events) {
   if (terminalCause === 'DELIVERED')  return 1.0;
 
   let confidence = 0.75;
-  // More events → slightly higher confidence in the diagnosis
   if (events.length >= 3) confidence += 0.05;
-  // Contributing causes introduce ambiguity
   if (contributingCauses.length > 0) confidence -= 0.05;
 
   return Math.round(Math.min(Math.max(confidence, 0.1), 1.0) * 100) / 100;

@@ -2,10 +2,9 @@
 
 const { ValidationError } = require('../util/errors');
 
-const MAX_TIME_WINDOW_DAYS = parseInt(process.env.MAX_TIME_WINDOW_DAYS || '90',  10);
-const MAX_RECIPIENTS       = parseInt(process.env.MAX_RECIPIENTS       || '25',  10);
-const MAX_PAGE_SIZE        = parseInt(process.env.MAX_PAGE_SIZE        || '50',  10);
-const DEFAULT_PAGE_SIZE    = parseInt(process.env.DEFAULT_PAGE_SIZE    || '20',  10);
+const MAX_RECIPIENTS    = parseInt(process.env.MAX_RECIPIENTS    || '25',  10);
+const MAX_PAGE_SIZE     = parseInt(process.env.MAX_PAGE_SIZE     || '100', 10);
+const DEFAULT_PAGE_SIZE = parseInt(process.env.DEFAULT_PAGE_SIZE || '20',  10);
 
 function _requireField(value, name) {
   if (value == null || String(value).trim() === '') {
@@ -14,78 +13,90 @@ function _requireField(value, name) {
 }
 
 /**
- * Validates and normalises POST /search request body.
+ * Validates and normalises GET /messages/search query parameters.
  * Returns a cleaned params object ready to pass to GraphQL.
  */
-function validateSearchInput(body) {
-  _requireField(body.applicationId, 'applicationId');
-  _requireField(body.tenantId, 'tenantId');
-  _requireField(body.from, 'from (ISO datetime)');
-  _requireField(body.to, 'to (ISO datetime)');
+function validateSearchInput(params) {
+  _requireField(params.externalTenantId, 'externalTenantId');
+  _requireField(params.year,  'year');
+  _requireField(params.month, 'month');
 
-  const fromDate = new Date(body.from);
-  const toDate   = new Date(body.to);
+  const year  = parseInt(params.year,  10);
+  const month = parseInt(params.month, 10);
 
-  if (isNaN(fromDate.getTime())) throw new ValidationError('from must be a valid ISO datetime');
-  if (isNaN(toDate.getTime()))   throw new ValidationError('to must be a valid ISO datetime');
-  if (fromDate >= toDate)        throw new ValidationError('from must be before to');
+  if (isNaN(year)  || year  < 2000 || year  > 2100) throw new ValidationError('year must be a 4-digit year');
+  if (isNaN(month) || month < 1    || month > 12)   throw new ValidationError('month must be between 1 and 12');
 
-  const windowDays = (toDate - fromDate) / (1000 * 60 * 60 * 24);
-  if (windowDays > MAX_TIME_WINDOW_DAYS) {
-    throw new ValidationError(
-      `Time window exceeds maximum of ${MAX_TIME_WINDOW_DAYS} days (requested ${Math.ceil(windowDays)} days)`,
-    );
+  // Optional date range — must lie within the partition month
+  if (params.dateFrom != null || params.dateTo != null) {
+    const dateFrom = new Date(params.dateFrom);
+    const dateTo   = new Date(params.dateTo);
+    if (isNaN(dateFrom.getTime())) throw new ValidationError('dateFrom must be a valid ISO datetime');
+    if (isNaN(dateTo.getTime()))   throw new ValidationError('dateTo must be a valid ISO datetime');
+    if (dateFrom >= dateTo)        throw new ValidationError('dateFrom must be before dateTo');
+
+    const partitionStart = new Date(year, month - 1, 1);
+    const partitionEnd   = new Date(year, month,     1);
+    if (dateFrom < partitionStart || dateFrom >= partitionEnd) {
+      throw new ValidationError('dateFrom must be within the specified year/month partition');
+    }
+    if (dateTo <= partitionStart || dateTo > partitionEnd) {
+      throw new ValidationError('dateTo must be within the specified year/month partition');
+    }
   }
 
-  if (body.recipients != null) {
-    if (!Array.isArray(body.recipients)) {
-      throw new ValidationError('recipients must be an array of strings');
-    }
-    if (body.recipients.length > MAX_RECIPIENTS) {
-      throw new ValidationError(
-        `Too many recipients: max ${MAX_RECIPIENTS}, got ${body.recipients.length}`,
-      );
+  if (params.recipients != null) {
+    const recipients = Array.isArray(params.recipients) ? params.recipients : [params.recipients];
+    if (recipients.length > MAX_RECIPIENTS) {
+      throw new ValidationError(`Too many recipients: max ${MAX_RECIPIENTS}, got ${recipients.length}`);
     }
   }
 
   let pageSize = DEFAULT_PAGE_SIZE;
-  if (body.pageSize != null) {
-    pageSize = parseInt(body.pageSize, 10);
+  if (params.pageSize != null) {
+    pageSize = parseInt(params.pageSize, 10);
     if (isNaN(pageSize) || pageSize < 1) throw new ValidationError('pageSize must be a positive integer');
     pageSize = Math.min(pageSize, MAX_PAGE_SIZE);
   }
 
   let page = 1;
-  if (body.page != null) {
-    page = parseInt(body.page, 10);
+  if (params.page != null) {
+    page = parseInt(params.page, 10);
     if (isNaN(page) || page < 1) throw new ValidationError('page must be a positive integer');
   }
 
   return {
-    applicationId: String(body.applicationId),
-    tenantId:      String(body.tenantId),
-    from:          fromDate.toISOString(),
-    to:            toDate.toISOString(),
-    recipients:    body.recipients || null,
+    externalTenantId: String(params.externalTenantId),
+    year,
+    month,
+    dateFrom:   params.dateFrom  || null,
+    dateTo:     params.dateTo    || null,
+    recipients: params.recipients != null
+      ? (Array.isArray(params.recipients) ? params.recipients : [params.recipients])
+      : null,
     page,
     pageSize,
-    filters:       body.filters || null,
   };
 }
 
 /**
- * Validates GET /timeline/:messageId path + query params.
+ * Validates GET /messages/:messageId/timeline query params.
  */
-function validateTimelineInput({ applicationId, tenantId, messageId }) {
-  _requireField(applicationId, 'applicationId');
-  _requireField(tenantId,      'tenantId');
-  _requireField(messageId,     'messageId');
+function validateTimelineInput({ messageId, year, month }) {
+  _requireField(messageId, 'messageId');
+  _requireField(year,      'year');
+  _requireField(month,     'month');
+
+  const yearNum  = parseInt(year,  10);
+  const monthNum = parseInt(month, 10);
+
+  if (isNaN(yearNum)  || yearNum  < 2000 || yearNum  > 2100) throw new ValidationError('year must be a 4-digit year');
+  if (isNaN(monthNum) || monthNum < 1    || monthNum > 12)   throw new ValidationError('month must be between 1 and 12');
 }
 
 module.exports = {
   validateSearchInput,
   validateTimelineInput,
-  MAX_TIME_WINDOW_DAYS,
   MAX_RECIPIENTS,
   MAX_PAGE_SIZE,
 };

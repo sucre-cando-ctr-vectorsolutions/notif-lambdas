@@ -23,6 +23,8 @@ describe('classify()', () => {
     expect(result.terminalCause).toBe(fixture2.expected.terminalCause);
     expect(result.contributingCauses).toEqual(fixture2.expected.contributingCauses);
     expect(result.confidence).toBe(fixture2.expected.confidence);
+    expect(result.rawDiagnostic).toBe('550 5.1.1 The email account does not exist');
+    expect(result.classificationBasis).toBeTruthy();
   });
 
   // ── Unit tests ────────────────────────────────────────────────────────────

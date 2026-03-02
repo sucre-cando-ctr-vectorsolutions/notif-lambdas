@@ -5,42 +5,20 @@
  *
  * These are versioned alongside the Support API.  When the upstream schema
  * changes, update ONLY this file — no other module references query strings.
- *
- * NOTE: The field names below (searchNotifications, notificationTimeline) are
- * assumed from the design spec.  Replace with actual field names once the real
- * schema is confirmed.  The GraphQL client will surface schema errors clearly.
  */
 
-const SEARCH_NOTIFICATIONS = `
-query SearchNotifications(
-  $applicationId: ID!
-  $tenantId: String!
-  $from: DateTime!
-  $to: DateTime!
-  $recipients: [String]
-  $page: Int
-  $pageSize: Int
-  $filters: NotificationFilterInput
-) {
-  searchNotifications(
-    applicationId: $applicationId
-    tenantId: $tenantId
-    from: $from
-    to: $to
-    recipients: $recipients
-    page: $page
-    pageSize: $pageSize
-    filters: $filters
-  ) {
-    items {
-      messageId
-      recipient
-      createdAt
-      lastEventAt
-      lastStatus
-      providerMessageId
+const SEARCH_EMAIL_MESSAGES = `
+query SearchEmailMessages($input: SearchEmailMessagesInput!) {
+  searchEmailMessages(input: $input) {
+    messages {
+      emailMessageId
+      recipientAddress
+      externalUserId
+      externalTenantId
+      statusDateTime
+      lastEventType
     }
-    pageInfo {
+    pagination {
       page
       pageSize
       hasNext
@@ -50,31 +28,22 @@ query SearchNotifications(
 }
 `;
 
-const NOTIFICATION_TIMELINE = `
-query NotificationTimeline(
-  $applicationId: ID!
-  $tenantId: String!
-  $messageId: ID!
-) {
-  notificationTimeline(
-    applicationId: $applicationId
-    tenantId: $tenantId
-    messageId: $messageId
-  ) {
-    message {
-      messageId
-      recipient
+const EMAIL_MESSAGE_TIMELINE = `
+query EmailMessageTimeline($input: EmailMessageTimelineInput!) {
+  emailMessageTimeline(input: $input) {
+    emailMessage {
+      emailMessageId
+      recipientAddress
       senderAddress
       subject
-      createdAt
-      applicationId
-      tenantId
-      providerMessageId
+      statusDateTime
+      externalTenantId
+      externalUserId
     }
-    events {
-      eventId
+    emailDeliveryEvents {
+      emailDeliveryEventId
       eventType
-      eventTime
+      statusDateTime
       bounceType
       bounceSubType
       bounceStatusCode
@@ -87,4 +56,4 @@ query NotificationTimeline(
 }
 `;
 
-module.exports = { SEARCH_NOTIFICATIONS, NOTIFICATION_TIMELINE };
+module.exports = { SEARCH_EMAIL_MESSAGES, EMAIL_MESSAGE_TIMELINE };

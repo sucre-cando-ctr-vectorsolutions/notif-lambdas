@@ -30,7 +30,7 @@ async function authMiddleware(req, res, next) {
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 
-router.post('/search', authMiddleware, async (req, res, next) => {
+router.get('/messages/search', authMiddleware, async (req, res, next) => {
   try {
     await adapt(searchHandler.handler, req, res);
   } catch (err) {
@@ -38,7 +38,7 @@ router.post('/search', authMiddleware, async (req, res, next) => {
   }
 });
 
-router.get('/timeline/:messageId', authMiddleware, async (req, res, next) => {
+router.get('/messages/:messageId/timeline', authMiddleware, async (req, res, next) => {
   try {
     await adapt(timelineHandler.handler, req, res, req.params);
   } catch (err) {

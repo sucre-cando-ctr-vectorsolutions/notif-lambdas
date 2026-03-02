@@ -9,10 +9,11 @@ Support Engineer / Tool
         │
         ▼
   API Gateway (v1)
-  ┌─────────────────────────────────────┐
-  │  POST /search                       │
-  │  GET  /timeline/:messageId          │
-  └───────────────┬─────────────────────┘
+  ┌──────────────────────────────────────────────┐
+  │  Lambda Authorizer (Okta JWT → IAM policy)   │
+  │  GET /messages/search                        │
+  │  GET /messages/:messageId/timeline           │
+  └───────────────┬──────────────────────────────┘
                   │ Lambda proxy
           ┌───────┴───────┐
           │               │
@@ -61,7 +62,7 @@ npm install
 
 ```bash
 cp .env.example .env
-# Edit .env — at minimum set GRAPHQL_ENDPOINT
+# Edit .env — at minimum set GRAPHQL_ENDPOINT and APPLICATION_ID
 ```
 
 Key variables for local dev:
@@ -70,6 +71,7 @@ Key variables for local dev:
 |---|---|---|
 | `AUTH_MODE` | `okta` | Set to `none` to skip JWT validation locally |
 | `GRAPHQL_ENDPOINT` | `http://localhost:4000/graphql` | Point to mock or real service |
+| `APPLICATION_ID` | `val-support-api` | Forwarded to GraphQL as the application identifier |
 | `PORT` | `3000` | Express listen port |
 
 ### 3. (Optional) Start the mock GraphQL server
@@ -89,6 +91,7 @@ GRAPHQL_ENDPOINT=http://localhost:4000/graphql
 GRAPHQL_AUTH_HEADER_NAME=x-vtp-principal
 GRAPHQL_AUTH_HEADER_VALUE=local-dev-key
 AUTH_MODE=none
+APPLICATION_ID=val-support-api
 ```
 
 ### 4. Start the Support API
@@ -102,90 +105,95 @@ npm run dev
 
 ## API Reference
 
-### POST `/api/v1/search`
+### GET `/api/v1/messages/search`
 
-Search for notifications by time range, recipients, and optional filters.
+Search for email messages by time partition (year/month), tenant, and optional filters.
 
-**Request body (JSON):**
+**Query parameters:**
 
-```json
-{
-  "applicationId": "app-uuid",
-  "tenantId":      "tenant-name",
-  "from":          "2024-01-01T00:00:00Z",
-  "to":            "2024-01-02T00:00:00Z",
-  "recipients":    ["alice@example.com"],
-  "page":          1,
-  "pageSize":      20,
-  "filters":       {}
-}
-```
+| Param | Required | Description |
+|---|---|---|
+| `externalTenantId` | Yes | Tenant GUID to scope the search |
+| `year` | Yes | 4-digit partition year (e.g. `2026`) |
+| `month` | Yes | Partition month, 1–12 (e.g. `1`) |
+| `dateFrom` | No | ISO datetime — must be within the partition month |
+| `dateTo` | No | ISO datetime — must be within the partition month |
+| `recipients` | No | Repeatable: `?recipients=a@b.com&recipients=c@d.com` |
+| `page` | No | Page number (default: 1) |
+| `pageSize` | No | Results per page, max 100 (default: 20) |
 
 **Guardrails:**
 
-| Rule | Default |
+| Rule | Value |
 |---|---|
-| `applicationId` required | — |
-| `tenantId` required | — |
-| `from` + `to` required | — |
-| Max time window | 90 days |
+| `externalTenantId` required | — |
+| `year` + `month` required | Partition key |
 | Max recipients per request | 25 |
-| Max `pageSize` | 50 |
+| Max `pageSize` | 100 |
 
 **Response (200):**
 
 ```json
 {
   "requestId": "uuid",
-  "items": [
+  "messages": [
     {
-      "messageId":         "...",
-      "recipient":         "alice@example.com",
-      "createdAt":         "2024-01-01T12:00:00Z",
-      "lastEventAt":       "2024-01-01T12:05:00Z",
-      "lastStatus":        "DELIVERY",
-      "providerMessageId": "ses-abc123"
+      "emailMessageId":   "...",
+      "recipientAddress": "alice@example.com",
+      "externalUserId":   "user-001",
+      "externalTenantId": "acme",
+      "statusDateTime":   "2026-01-01T12:05:00Z",
+      "lastEventType":    "DELIVERY"
     }
   ],
-  "pageInfo": { "page": 1, "pageSize": 20, "hasNext": false, "totalCount": 1 }
+  "pagination": { "page": 1, "pageSize": 20, "hasNext": false, "totalCount": 1 }
 }
 ```
 
 ---
 
-### GET `/api/v1/timeline/:messageId`
+### GET `/api/v1/messages/:messageId/timeline`
 
 Fetch the full delivery event timeline for a message and run the deterministic classifier.
+
+**Path parameter:**
+
+| Param | Description |
+|---|---|
+| `messageId` | The email message ID |
 
 **Query parameters (required):**
 
 | Param | Description |
 |---|---|
-| `applicationId` | Application scope |
-| `tenantId` | Tenant scope |
+| `year` | 4-digit partition year |
+| `month` | Partition month, 1–12 |
 
 **Response (200):**
 
 ```json
 {
   "requestId": "uuid",
-  "message": {
-    "messageId":         "...",
-    "recipient":         "bob@example.com",
-    "senderAddress":     "noreply@acme.com",
-    "subject":           "Your receipt",
-    "createdAt":         "2024-01-15T10:00:00Z",
-    "applicationId":     "app-1",
-    "tenantId":          "acme",
-    "providerMessageId": "ses-xyz"
+  "emailMessage": {
+    "emailMessageId":   "...",
+    "recipientAddress": "bob@example.com",
+    "senderAddress":    "noreply@acme.com",
+    "subject":          "Your receipt",
+    "statusDateTime":   "2026-01-15T10:00:00Z",
+    "externalTenantId": "acme",
+    "externalUserId":   "user-bob"
   },
-  "timeline": [ /* raw events from GraphQL */ ],
-  "classification": {
+  "timeline": [
+    { "event": { /* raw delivery event */ }, "classification": null }
+  ],
+  "overallClassification": {
     "taxonomyVersion":     "v1",
     "terminalCause":       "BOUNCE_HARD",
     "contributingCauses":  [],
     "confidence":          0.75,
     "explanation":         "A permanent delivery failure occurred...",
+    "rawDiagnostic":       "550 5.1.1 The email account does not exist",
+    "classificationBasis": "eventType=BOUNCE, bounceType=Permanent, bounceStatusCode=550",
     "nextSteps": [
       "Verify the recipient email address is correct...",
       "Remove the address from the mailing list..."
@@ -222,11 +230,11 @@ Fetch the full delivery event timeline for a message and run the deterministic c
 | `AUTH_MODE` | `okta` | `okta` for Okta JWT; `none` for local dev |
 | `OKTA_ISSUER` | _(empty)_ | Okta issuer URL |
 | `OKTA_AUDIENCE` | `api://support-api` | Expected JWT audience |
+| `APPLICATION_ID` | `val-support-api` | Application identifier forwarded to GraphQL |
 | `PORT` | `3000` | Express listen port (local dev only) |
 | `LOG_LEVEL` | `info` | Set to `debug` for verbose output |
-| `MAX_TIME_WINDOW_DAYS` | `90` | Max allowed search window |
-| `MAX_RECIPIENTS` | `25` | Max recipients per /search request |
-| `MAX_PAGE_SIZE` | `50` | Max allowed pageSize |
+| `MAX_RECIPIENTS` | `25` | Max recipients per /messages/search request |
+| `MAX_PAGE_SIZE` | `100` | Max allowed pageSize |
 | `TAXONOMY_VERSION` | `v1` | Taxonomy version to load |
 
 ---
@@ -300,7 +308,8 @@ sam deploy \
     GraphqlAuthHeaderName=x-vtp-principal \
     GraphqlAuthHeaderValue=YOUR_SECRET_KEY \
     OktaIssuer=https://your-org.okta.com/oauth2/default \
-    OktaAudience=api://support-api
+    OktaAudience=api://support-api \
+    ApplicationId=val-support-api
 ```
 
 `sam deploy --guided` will save parameters to `samconfig.toml` for subsequent
@@ -311,15 +320,13 @@ deploys.
 ```bash
 API=https://xxxxx.execute-api.us-east-1.amazonaws.com/v1
 
-# Search
-curl -s -X POST "$API/search" \
+# Search (by year/month partition)
+curl -s "$API/messages/search?externalTenantId=DIST-GUID-ACME&year=2026&month=1" \
   -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"applicationId":"app-1","tenantId":"acme","from":"2024-01-01T00:00:00Z","to":"2024-01-02T00:00:00Z"}' \
   | jq .
 
 # Timeline
-curl -s "$API/timeline/YOUR_MESSAGE_ID?applicationId=app-1&tenantId=acme" \
+curl -s "$API/messages/YOUR_MESSAGE_ID/timeline?year=2026&month=1" \
   -H "Authorization: Bearer $TOKEN" \
-  | jq .classification
+  | jq .overallClassification
 ```
