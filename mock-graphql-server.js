@@ -115,6 +115,7 @@ for (const row of rows) {
 
 // ---------------------------------------------------------------------------
 // GraphQL schema (standalone — no federation directives)
+// Matches the arch-spec field names used by support-api queries.js.
 // applicationId is nullable (ID instead of ID!) to handle empty CSV values.
 // ---------------------------------------------------------------------------
 
@@ -137,6 +138,7 @@ const schema = buildSchema(`
     emailDeliveryEventId: ID!
     emailMessageId: ID
     eventTime: DateTime
+    statusDateTime: DateTime
     eventType: EmailStatus
     bounceType: String
     bounceSubType: String
@@ -149,40 +151,160 @@ const schema = buildSchema(`
     externalTenantId: String
   }
 
-  type Notification {
-    notificationId: ID!
-    senderAddress: String
-    sendingIdentityId: ID
-    replyTo: String
-    applicationId: ID!
+  type EmailMessage {
+    emailMessageId: ID!
+    recipientAddress: String
+    fromAddress: String
+    subject: String
+    statusDateTime: DateTime
     externalTenantId: String
+    externalUserId: String
+  }
+
+  type EmailMessageResult {
+    emailMessageId: ID!
+    recipientAddress: String
+    externalUserId: String
+    externalTenantId: String
+    statusDateTime: DateTime
+    lastEventType: EmailStatus
+  }
+
+  type Pagination {
+    page: Int!
+    pageSize: Int!
+    hasNext: Boolean!
+    totalCount: Int
+  }
+
+  type SearchEmailMessagesResult {
+    emailMessages: [EmailMessageResult!]!
+    pagination: Pagination!
+  }
+
+  type EmailMessageTimelineResult {
+    emailMessage: EmailMessage
+    events: [EmailDeliveryEvent!]!
+  }
+
+  input SearchEmailMessagesInput {
+    applicationId: ID
+    externalTenantId: String!
+    year: Int!
+    month: Int!
+    dateFrom: DateTime
+    dateTo: DateTime
+    recipients: [String]
+    page: Int
+    pageSize: Int
+  }
+
+  input EmailMessageTimelineInput {
+    emailMessageId: ID!
+    year: Int!
+    month: Int!
   }
 
   type Query {
-    notification(id: ID): Notification
-    notifications: [Notification]
-    emailDeliveryEvents(emailMessageId: ID!): [EmailDeliveryEvent]
+    searchEmailMessages(input: SearchEmailMessagesInput!): SearchEmailMessagesResult!
+    emailMessageTimeline(input: EmailMessageTimelineInput!): EmailMessageTimeline!
   }
 `);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function sortedEvents(events) {
+  return [...events].sort((a, b) => {
+    if (!a.eventTime) return 1;
+    if (!b.eventTime) return -1;
+    return new Date(a.eventTime) - new Date(b.eventTime);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Resolvers
 // ---------------------------------------------------------------------------
 
 const rootValue = {
-  notification({ id }) {
-    console.log(`[mock] notification(id=${id}) → null (no CSV data for notifications)`);
-    return null;
+  searchEmailMessages({ input }) {
+    const {
+      externalTenantId,
+      year, month,
+      dateFrom, dateTo,
+      page = 1, pageSize = 20,
+    } = input;
+
+    const partitionStart = new Date(year, month - 1, 1);
+    const partitionEnd   = new Date(year, month,     1);
+    const from = dateFrom ? new Date(dateFrom) : partitionStart;
+    const to   = dateTo   ? new Date(dateTo)   : partitionEnd;
+
+    const matched = [];
+
+    for (const [messageId, events] of index.entries()) {
+      const tenantMatch = events.some(e => e.externalTenantId === externalTenantId);
+      if (!tenantMatch) continue;
+
+      const timeMatch = events.some(e => {
+        if (!e.eventTime) return false;
+        const t = new Date(e.eventTime);
+        return t >= from && t < to;
+      });
+      if (!timeMatch) continue;
+
+      const sorted    = sortedEvents(events);
+      const lastEvent = sorted[sorted.length - 1];
+
+      matched.push({
+        emailMessageId:   messageId,
+        recipientAddress: null,
+        externalUserId:   null,
+        externalTenantId,
+        statusDateTime:   lastEvent?.eventTime || null,
+        lastEventType:    lastEvent?.eventType || null,
+      });
+    }
+
+    const total  = matched.length;
+    const offset = (page - 1) * pageSize;
+    const paged  = matched.slice(offset, offset + pageSize);
+
+    console.log(`[mock] searchEmailMessages(tenant=${externalTenantId}, ${year}-${month}) → ${total} message(s), page ${page}`);
+
+    return {
+      emailMessages: paged,
+      pagination: { page, pageSize, hasNextPage: offset + pageSize < total, totalCount: total },
+    };
   },
 
-  notifications() {
-    return [];
-  },
-
-  emailDeliveryEvents({ emailMessageId }) {
+  emailMessageTimeline({ input }) {
+    const { emailMessageId, year, month } = input;
     const events = index.get(emailMessageId) ?? [];
-    console.log(`[mock] emailDeliveryEvents(emailMessageId=${emailMessageId}) → ${events.length} event(s)`);
-    return events;
+
+    console.log(`[mock] emailMessageTimeline(id=${emailMessageId}, ${year}-${month}) → ${events.length} event(s)`);
+
+    if (events.length === 0) {
+      return { emailMessage: null, emailDeliveryEvents: [] };
+    }
+
+    const sorted           = sortedEvents(events);
+    const externalTenantId = sorted[0]?.externalTenantId || null;
+    const statusDateTime   = sorted[sorted.length - 1]?.eventTime || null;
+
+    return {
+      emailMessage: {
+        emailMessageId,
+        recipientAddress: null,
+        fromAddress:      null,
+        subject:          null,
+        statusDateTime,
+        externalTenantId,
+        externalUserId:   null,
+      },
+      events: sorted,
+    };
   },
 };
 

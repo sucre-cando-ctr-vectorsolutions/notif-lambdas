@@ -5,24 +5,25 @@
  *
  * These are versioned alongside the Support API.  When the upstream schema
  * changes, update ONLY this file — no other module references query strings.
+ *
+ * Field names verified via introspection against the real GraphQL service.
  */
 
 const SEARCH_EMAIL_MESSAGES = `
 query SearchEmailMessages($input: SearchEmailMessagesInput!) {
   searchEmailMessages(input: $input) {
-    messages {
+    emailMessages {
       emailMessageId
       recipientAddress
       externalUserId
       externalTenantId
       statusDateTime
-      lastEventType
+      status
     }
     pagination {
       page
       pageSize
-      hasNext
-      totalCount
+      hasNextPage
     }
   }
 }
@@ -34,16 +35,16 @@ query EmailMessageTimeline($input: EmailMessageTimelineInput!) {
     emailMessage {
       emailMessageId
       recipientAddress
-      senderAddress
+      fromAddress
       subject
       statusDateTime
       externalTenantId
       externalUserId
     }
-    emailDeliveryEvents {
+    events {
       emailDeliveryEventId
       eventType
-      statusDateTime
+      eventTime
       bounceType
       bounceSubType
       bounceStatusCode

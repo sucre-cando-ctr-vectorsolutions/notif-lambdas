@@ -73,17 +73,17 @@ describe('GET /api/v1/messages/search', () => {
       .reply(200, {
         data: {
           searchEmailMessages: {
-            messages: [
+            emailMessages: [
               {
                 emailMessageId:   'msg-001',
                 recipientAddress: 'alice@example.com',
                 externalUserId:   'user-001',
                 externalTenantId: 'acme',
                 statusDateTime:   '2026-01-01T12:05:00Z',
-                lastEventType:    'DELIVERY',
+                status:           'DELIVERY',
               },
             ],
-            pagination: { page: 1, pageSize: 20, hasNext: false, totalCount: 1 },
+            pagination: { page: 1, pageSize: 20, hasNextPage: false, totalCount: 1 },
           },
         },
       });
@@ -165,13 +165,13 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
             emailMessage: {
               emailMessageId:   'msg-abc',
               recipientAddress: 'bob@example.com',
-              senderAddress:    'noreply@example.com',
+              fromAddress:      'noreply@example.com',
               subject:          'Your receipt',
               statusDateTime:   '2026-01-15T10:00:00Z',
               externalTenantId: 'acme',
               externalUserId:   'user-bob',
             },
-            emailDeliveryEvents: [
+            events: [
               { emailDeliveryEventId: 'e1', eventType: 'SUBMITTED', eventTime: '2026-01-15T10:00:00Z' },
               { emailDeliveryEventId: 'e2', eventType: 'INTRANSIT', eventTime: '2026-01-15T10:00:03Z' },
               { emailDeliveryEventId: 'e3', eventType: 'DELIVERY',  eventTime: '2026-01-15T10:00:10Z' },
@@ -207,7 +207,7 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
               externalTenantId: 'acme',
               externalUserId:   'user-x',
             },
-            emailDeliveryEvents: [
+            events: [
               { emailDeliveryEventId: 'e1', eventType: 'SUBMITTED', eventTime: '2026-01-15T10:00:00Z' },
               {
                 emailDeliveryEventId: 'e2',

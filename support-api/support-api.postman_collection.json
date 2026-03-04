@@ -1,0 +1,274 @@
+{
+  "info": {
+    "name": "Support API",
+    "description": "Email notification troubleshooting API.\n\n**Local dev:** set `baseUrl` to `http://localhost:3000/api/v1` and leave `authToken` empty (AUTH_MODE=none skips JWT validation).\n\n**Deployed:** set `baseUrl` to the API Gateway URL and `authToken` to a valid Okta Bearer token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string",
+      "description": "Okta Bearer token. Leave empty when AUTH_MODE=none."
+    },
+    {
+      "key": "externalTenantId",
+      "value": "acme-corp",
+      "type": "string",
+      "description": "Tenant GUID / identifier to scope searches."
+    },
+    {
+      "key": "messageId",
+      "value": "YOUR_EMAIL_MESSAGE_ID",
+      "type": "string",
+      "description": "Email message ID for timeline lookup."
+    },
+    {
+      "key": "year",
+      "value": "2026",
+      "type": "string"
+    },
+    {
+      "key": "month",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Search",
+      "description": "GET /messages/search — find email messages by time partition and tenant.",
+      "item": [
+        {
+          "name": "Search — happy path",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}",
+                "description": "Omit or leave empty when AUTH_MODE=none"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "year",             "value": "{{year}}" },
+                { "key": "month",            "value": "{{month}}" }
+              ]
+            },
+            "description": "Returns the first page of email messages for the given tenant and month partition."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"messages\": [\n    {\n      \"emailMessageId\":   \"msg-001\",\n      \"recipientAddress\": \"alice@example.com\",\n      \"externalUserId\":   \"user-001\",\n      \"externalTenantId\": \"acme-corp\",\n      \"statusDateTime\":   \"2026-01-15T10:05:00Z\",\n      \"lastEventType\":    \"DELIVERY\"\n    }\n  ],\n  \"pagination\": { \"page\": 1, \"pageSize\": 20, \"hasNext\": false, \"totalCount\": 1 }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Search — with pagination",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}&page=2&pageSize=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "year",             "value": "{{year}}" },
+                { "key": "month",            "value": "{{month}}" },
+                { "key": "page",             "value": "2" },
+                { "key": "pageSize",         "value": "10" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Search — with date range within month",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}&dateFrom=2026-01-10T00:00:00Z&dateTo=2026-01-20T23:59:59Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "year",             "value": "{{year}}" },
+                { "key": "month",            "value": "{{month}}" },
+                { "key": "dateFrom",         "value": "2026-01-10T00:00:00Z" },
+                { "key": "dateTo",           "value": "2026-01-20T23:59:59Z" }
+              ]
+            },
+            "description": "dateFrom and dateTo must both fall within the specified year/month partition."
+          },
+          "response": []
+        },
+        {
+          "name": "Search — filter by recipient",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}&recipients=alice@example.com",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "year",             "value": "{{year}}" },
+                { "key": "month",            "value": "{{month}}" },
+                { "key": "recipients",       "value": "alice@example.com" }
+              ]
+            },
+            "description": "Repeat the `recipients` key to filter by multiple addresses (max 25)."
+          },
+          "response": []
+        },
+        {
+          "name": "Search — 400 missing externalTenantId",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?year={{year}}&month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "year",  "value": "{{year}}" },
+                { "key": "month", "value": "{{month}}" }
+              ]
+            },
+            "description": "Expects 400 VALIDATION_ERROR."
+          },
+          "response": [
+            {
+              "name": "400 Validation Error",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"error\": { \"code\": \"VALIDATION_ERROR\", \"message\": \"externalTenantId is required\" }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Search — 400 month out of range",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month=13",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "year",             "value": "{{year}}" },
+                { "key": "month",            "value": "13" }
+              ]
+            },
+            "description": "Expects 400 VALIDATION_ERROR — month must be 1–12."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Timeline",
+      "description": "GET /messages/:messageId/timeline — fetch delivery events and run deterministic classification.",
+      "item": [
+        {
+          "name": "Timeline — happy path",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",  "value": "{{year}}" },
+                { "key": "month", "value": "{{month}}" }
+              ]
+            },
+            "description": "Returns the event timeline and overall classification for the message."
+          },
+          "response": [
+            {
+              "name": "200 OK — BOUNCE_HARD",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"emailMessage\": {\n    \"emailMessageId\":   \"msg-abc\",\n    \"recipientAddress\": \"bob@example.com\",\n    \"senderAddress\":    \"noreply@acme.com\",\n    \"subject\":          \"Your receipt\",\n    \"statusDateTime\":   \"2026-01-15T10:00:00Z\",\n    \"externalTenantId\": \"acme-corp\",\n    \"externalUserId\":   \"user-bob\"\n  },\n  \"timeline\": [\n    { \"event\": { \"emailDeliveryEventId\": \"e1\", \"eventType\": \"SUBMITTED\", \"eventTime\": \"2026-01-15T10:00:00Z\" }, \"classification\": null },\n    { \"event\": { \"emailDeliveryEventId\": \"e2\", \"eventType\": \"BOUNCE\", \"bounceType\": \"Permanent\", \"bounceStatusCode\": \"550\", \"bounceDiagnosticCode\": \"550 5.1.1 Unknown user\", \"eventTime\": \"2026-01-15T10:00:05Z\" }, \"classification\": null }\n  ],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v1\",\n    \"terminalCause\":       \"BOUNCE_HARD\",\n    \"contributingCauses\": [],\n    \"confidence\":          0.75,\n    \"explanation\":         \"A permanent delivery failure occurred...\",\n    \"rawDiagnostic\":       \"550 5.1.1 Unknown user\",\n    \"classificationBasis\": \"eventType=BOUNCE, bounceType=Permanent, bounceStatusCode=550\",\n    \"nextSteps\": [\"Verify the recipient email address.\", \"Remove from mailing list.\"]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Timeline — 400 missing year",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "month", "value": "{{month}}" }
+              ]
+            },
+            "description": "Expects 400 VALIDATION_ERROR — year is required."
+          },
+          "response": []
+        },
+        {
+          "name": "Timeline — 404 message not found",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/msg-does-not-exist/timeline?year={{year}}&month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "msg-does-not-exist", "timeline"],
+              "query": [
+                { "key": "year",  "value": "{{year}}" },
+                { "key": "month", "value": "{{month}}" }
+              ]
+            },
+            "description": "Expects 404 NOT_FOUND when the GraphQL service returns no emailMessage."
+          },
+          "response": [
+            {
+              "name": "404 Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"error\": { \"code\": \"NOT_FOUND\", \"message\": \"Message msg-does-not-exist not found\" }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

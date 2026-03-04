@@ -74,7 +74,7 @@ async function handler(event, context) {
           month:            params.month,
           dateFrom:         params.dateFrom,
           dateTo:           params.dateTo,
-          recipients:       params.recipients,
+          recipients:       params.recipients || [], // NON_NULL in schema
           page:             params.page,
           pageSize:         params.pageSize,
         },
@@ -90,26 +90,26 @@ async function handler(event, context) {
   }
 
   const totalMs      = Date.now() - start;
-  const searchResult = (gqlData && gqlData.searchEmailMessages) || { messages: [], pagination: {} };
+  const searchResult = (gqlData && gqlData.searchEmailMessages) || { emailMessages: [], pagination: {} };
   const pg           = searchResult.pagination || {};
 
-  logger.info('search_complete', { totalMs, gqlMs, messageCount: (searchResult.messages || []).length });
+  logger.info('search_complete', { totalMs, gqlMs, messageCount: (searchResult.emailMessages || []).length });
 
   const response = {
     requestId,
-    messages: (searchResult.messages || []).map(item => ({
+    messages: (searchResult.emailMessages || []).map(item => ({
       emailMessageId:   item.emailMessageId   || null,
       recipientAddress: item.recipientAddress || null,
       externalUserId:   item.externalUserId   || null,
       externalTenantId: item.externalTenantId || null,
       statusDateTime:   item.statusDateTime   || null,
-      lastEventType:    item.lastEventType    || null,
+      lastEventType:    item.status           || null,
     })),
     pagination: {
-      page:       pg.page       ?? params.page,
-      pageSize:   pg.pageSize   ?? params.pageSize,
-      hasNext:    pg.hasNext    ?? false,
-      totalCount: pg.totalCount ?? null,
+      page:       pg.page        ?? params.page,
+      pageSize:   pg.pageSize    ?? params.pageSize,
+      hasNext:    pg.hasNextPage ?? false,
+      totalCount: pg.totalCount  ?? null,
     },
   };
 

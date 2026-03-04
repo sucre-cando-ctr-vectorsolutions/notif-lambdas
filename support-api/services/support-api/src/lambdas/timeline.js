@@ -78,7 +78,7 @@ async function handler(event, context) {
     return { statusCode, body: JSON.stringify(errBody) };
   }
 
-  const rawEvents    = timelineResult.emailDeliveryEvents || [];
+  const rawEvents    = timelineResult.events || [];
   const emailMessage = timelineResult.emailMessage;
 
   // ── Classify ────────────────────────────────────────────────────────────────
@@ -112,7 +112,7 @@ async function handler(event, context) {
     emailMessage: {
       emailMessageId:   emailMessage.emailMessageId   || messageId,
       recipientAddress: emailMessage.recipientAddress || null,
-      senderAddress:    emailMessage.senderAddress    || null,
+      senderAddress:    emailMessage.fromAddress       || null,
       subject:          emailMessage.subject          || null,
       statusDateTime:   emailMessage.statusDateTime   || null,
       externalTenantId: emailMessage.externalTenantId || null,
