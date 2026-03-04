@@ -4,12 +4,24 @@ const { ValidationError } = require('../util/errors');
 
 const MAX_RECIPIENTS    = parseInt(process.env.MAX_RECIPIENTS    || '25',  10);
 const MAX_PAGE_SIZE     = parseInt(process.env.MAX_PAGE_SIZE     || '100', 10);
-const DEFAULT_PAGE_SIZE = parseInt(process.env.DEFAULT_PAGE_SIZE || '20',  10);
+const DEFAULT_PAGE_SIZE = parseInt(process.env.DEFAULT_PAGE_SIZE || '100', 10);
 
 function _requireField(value, name) {
   if (value == null || String(value).trim() === '') {
     throw new ValidationError(`${name} is required`);
   }
+}
+
+/**
+ * Parses the recipients param. Accepts:
+ *   - a comma-separated string: "a@b.com,c@d.com"
+ *   - a repeated query param (Express parses as array): ["a@b.com","c@d.com"]
+ * Returns a flat string array.
+ */
+function _parseRecipients(raw) {
+  if (raw == null) return null;
+  const arr = Array.isArray(raw) ? raw : [raw];
+  return arr.flatMap(r => r.split(',').map(s => s.trim()).filter(Boolean));
 }
 
 /**
@@ -27,6 +39,15 @@ function validateSearchInput(params) {
   if (isNaN(year)  || year  < 2000 || year  > 2100) throw new ValidationError('year must be a 4-digit year');
   if (isNaN(month) || month < 1    || month > 12)   throw new ValidationError('month must be between 1 and 12');
 
+  // recipients — required, comma-separated or repeated param (arch spec: max 25)
+  const recipients = _parseRecipients(params.recipients);
+  if (!recipients || recipients.length === 0) {
+    throw new ValidationError('recipients is required (comma-separated email addresses)');
+  }
+  if (recipients.length > MAX_RECIPIENTS) {
+    throw new ValidationError(`Too many recipients: max ${MAX_RECIPIENTS}, got ${recipients.length}`);
+  }
+
   // Optional date range — must lie within the partition month
   if (params.dateFrom != null || params.dateTo != null) {
     const dateFrom = new Date(params.dateFrom);
@@ -42,13 +63,6 @@ function validateSearchInput(params) {
     }
     if (dateTo <= partitionStart || dateTo > partitionEnd) {
       throw new ValidationError('dateTo must be within the specified year/month partition');
-    }
-  }
-
-  if (params.recipients != null) {
-    const recipients = Array.isArray(params.recipients) ? params.recipients : [params.recipients];
-    if (recipients.length > MAX_RECIPIENTS) {
-      throw new ValidationError(`Too many recipients: max ${MAX_RECIPIENTS}, got ${recipients.length}`);
     }
   }
 
@@ -69,11 +83,12 @@ function validateSearchInput(params) {
     externalTenantId: String(params.externalTenantId),
     year,
     month,
-    dateFrom:   params.dateFrom  || null,
-    dateTo:     params.dateTo    || null,
-    recipients: params.recipients != null
-      ? (Array.isArray(params.recipients) ? params.recipients : [params.recipients])
-      : null,
+    recipients,
+    dateFrom:  params.dateFrom  || null,
+    dateTo:    params.dateTo    || null,
+    // Optional pass-through filters (arch spec)
+    statuses:  params.statuses  || null,
+    sender:    params.sender    || null,
     page,
     pageSize,
   };

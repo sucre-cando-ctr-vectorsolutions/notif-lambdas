@@ -7,6 +7,7 @@
  * changes, update ONLY this file — no other module references query strings.
  *
  * Field names verified via introspection against the real GraphQL service.
+ * Aligned with AI-1552 Solution Design (arch spec).
  */
 
 const SEARCH_EMAIL_MESSAGES = `
@@ -17,8 +18,11 @@ query SearchEmailMessages($input: SearchEmailMessagesInput!) {
       recipientAddress
       externalUserId
       externalTenantId
-      statusDateTime
+      messageId
       status
+      statusDateTime
+      subject
+      applicationId
     }
     pagination {
       page
@@ -35,14 +39,17 @@ query EmailMessageTimeline($input: EmailMessageTimelineInput!) {
     emailMessage {
       emailMessageId
       recipientAddress
-      fromAddress
-      subject
-      statusDateTime
-      externalTenantId
       externalUserId
+      messageId
+      status
+      statusDateTime
+      subject
+      applicationId
+      externalTenantId
     }
     events {
       emailDeliveryEventId
+      emailMessageId
       eventType
       eventTime
       bounceType

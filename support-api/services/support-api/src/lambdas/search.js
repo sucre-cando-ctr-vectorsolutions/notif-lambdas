@@ -26,7 +26,6 @@ async function handler(event, context) {
   // ── Auth ────────────────────────────────────────────────────────────────────
   let tokenPayload;
   try {
-    // Lambda authorizer sets tokenPayload; fall back to inline JWT verification
     const authorizerPayload = event.requestContext &&
       event.requestContext.authorizer &&
       event.requestContext.authorizer.tokenPayload;
@@ -74,7 +73,9 @@ async function handler(event, context) {
           month:            params.month,
           dateFrom:         params.dateFrom,
           dateTo:           params.dateTo,
-          recipients:       params.recipients || [], // NON_NULL in schema
+          recipients:       params.recipients, // always a non-empty array (validated)
+          statuses:         params.statuses,
+          sender:           params.sender,
           page:             params.page,
           pageSize:         params.pageSize,
         },
@@ -98,18 +99,20 @@ async function handler(event, context) {
   const response = {
     requestId,
     messages: (searchResult.emailMessages || []).map(item => ({
-      emailMessageId:   item.emailMessageId   || null,
-      recipientAddress: item.recipientAddress || null,
-      externalUserId:   item.externalUserId   || null,
+      id:               item.emailMessageId   || null,
+      recipient:        item.recipientAddress || null,
+      subject:          item.subject          || null,
+      status:           (item.status || '').toLowerCase() || null,
+      lastEventAt:      item.statusDateTime   || null,
+      messageId:        item.messageId        || null,
+      applicationId:    item.applicationId    || null,
       externalTenantId: item.externalTenantId || null,
-      statusDateTime:   item.statusDateTime   || null,
-      lastEventType:    item.status           || null,
+      externalUserId:   item.externalUserId   || null,
     })),
     pagination: {
-      page:       pg.page        ?? params.page,
-      pageSize:   pg.pageSize    ?? params.pageSize,
-      hasNext:    pg.hasNextPage ?? false,
-      totalCount: pg.totalCount  ?? null,
+      page:        pg.page        ?? params.page,
+      pageSize:    pg.pageSize    ?? params.pageSize,
+      hasNextPage: pg.hasNextPage ?? false,
     },
   };
 

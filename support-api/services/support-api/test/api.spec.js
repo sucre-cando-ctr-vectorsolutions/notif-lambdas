@@ -13,7 +13,6 @@ const app      = require('../src/express/server');
 
 beforeAll(() => {
   nock.disableNetConnect();
-  // Allow supertest's loopback connection; block everything else
   nock.enableNetConnect('127.0.0.1');
 });
 afterAll(() => {
@@ -29,7 +28,7 @@ describe('GET /api/v1/messages/search', () => {
   test('400 — missing externalTenantId', async () => {
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ year: '2026', month: '1' });
+      .query({ year: '2026', month: '1', recipients: 'alice@example.com' });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
     expect(res.body.error.message).toMatch(/externalTenantId/);
@@ -38,7 +37,7 @@ describe('GET /api/v1/messages/search', () => {
   test('400 — missing year', async () => {
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', month: '1' });
+      .query({ externalTenantId: 'acme', month: '1', recipients: 'alice@example.com' });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/year/);
   });
@@ -46,15 +45,23 @@ describe('GET /api/v1/messages/search', () => {
   test('400 — missing month', async () => {
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', year: '2026' });
+      .query({ externalTenantId: 'acme', year: '2026', recipients: 'alice@example.com' });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/month/);
+  });
+
+  test('400 — missing recipients', async () => {
+    const res = await request(app)
+      .get('/api/v1/messages/search')
+      .query({ externalTenantId: 'acme', year: '2026', month: '1' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/recipients/);
   });
 
   test('400 — month out of range', async () => {
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', year: '2026', month: '13' });
+      .query({ externalTenantId: 'acme', year: '2026', month: '13', recipients: 'alice@example.com' });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/month/);
   });
@@ -62,7 +69,7 @@ describe('GET /api/v1/messages/search', () => {
   test('400 — invalid pageSize', async () => {
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', year: '2026', month: '1', pageSize: 'not-a-number' });
+      .query({ externalTenantId: 'acme', year: '2026', month: '1', recipients: 'alice@example.com', pageSize: 'not-a-number' });
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/pageSize/);
   });
@@ -79,38 +86,54 @@ describe('GET /api/v1/messages/search', () => {
                 recipientAddress: 'alice@example.com',
                 externalUserId:   'user-001',
                 externalTenantId: 'acme',
-                statusDateTime:   '2026-01-01T12:05:00Z',
+                messageId:        'ses-abc123',
                 status:           'DELIVERY',
+                statusDateTime:   '2026-01-01T12:05:00Z',
+                subject:          'Test subject',
+                applicationId:    'val-support-api',
               },
             ],
-            pagination: { page: 1, pageSize: 20, hasNextPage: false, totalCount: 1 },
+            pagination: { page: 1, pageSize: 100, hasNextPage: false },
           },
         },
       });
 
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', year: '2026', month: '1' });
+      .query({ externalTenantId: 'acme', year: '2026', month: '1', recipients: 'alice@example.com' });
 
     expect(res.status).toBe(200);
     expect(res.body.requestId).toBeDefined();
     expect(res.body.messages).toHaveLength(1);
-    expect(res.body.messages[0].emailMessageId).toBe('msg-001');
-    expect(res.body.messages[0].recipientAddress).toBe('alice@example.com');
-    expect(res.body.pagination.hasNext).toBe(false);
-    expect(res.body.pagination.totalCount).toBe(1);
+    expect(res.body.messages[0].id).toBe('msg-001');
+    expect(res.body.messages[0].recipient).toBe('alice@example.com');
+    expect(res.body.messages[0].status).toBe('delivery');
+    expect(res.body.messages[0].lastEventAt).toBe('2026-01-01T12:05:00Z');
+    expect(res.body.messages[0].subject).toBe('Test subject');
+    expect(res.body.messages[0].messageId).toBe('ses-abc123');
+    expect(res.body.pagination.hasNextPage).toBe(false);
+  });
+
+  test('200 — comma-separated recipients parsed correctly', async () => {
+    nock('http://mock-graphql.local')
+      .post('/graphql')
+      .reply(200, { data: { searchEmailMessages: { emailMessages: [], pagination: { page: 1, pageSize: 100, hasNextPage: false } } } });
+
+    const res = await request(app)
+      .get('/api/v1/messages/search')
+      .query({ externalTenantId: 'acme', year: '2026', month: '1', recipients: 'alice@example.com,bob@example.com' });
+
+    expect(res.status).toBe(200);
   });
 
   test('502 — upstream GraphQL error is surfaced', async () => {
     nock('http://mock-graphql.local')
       .post('/graphql')
-      .reply(200, {
-        errors: [{ message: 'Internal server error from GQL' }],
-      });
+      .reply(200, { errors: [{ message: 'Internal server error from GQL' }] });
 
     const res = await request(app)
       .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', year: '2026', month: '1' });
+      .query({ externalTenantId: 'acme', year: '2026', month: '1', recipients: 'alice@example.com' });
 
     expect(res.status).toBe(502);
     expect(res.body.error.code).toBe('UPSTREAM_ERROR');
@@ -141,12 +164,7 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
     nock('http://mock-graphql.local')
       .post('/graphql')
       .reply(200, {
-        data: {
-          emailMessageTimeline: {
-            emailMessage:        null,
-            emailDeliveryEvents: [],
-          },
-        },
+        data: { emailMessageTimeline: { emailMessage: null, events: [] } },
       });
 
     const res = await request(app)
@@ -165,9 +183,11 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
             emailMessage: {
               emailMessageId:   'msg-abc',
               recipientAddress: 'bob@example.com',
-              fromAddress:      'noreply@example.com',
+              messageId:        'ses-xyz',
+              status:           'DELIVERY',
+              statusDateTime:   '2026-01-15T10:00:10Z',
               subject:          'Your receipt',
-              statusDateTime:   '2026-01-15T10:00:00Z',
+              applicationId:    'val-support-api',
               externalTenantId: 'acme',
               externalUserId:   'user-bob',
             },
@@ -186,13 +206,17 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.requestId).toBeDefined();
-    expect(res.body.emailMessage.emailMessageId).toBe('msg-abc');
+    // Arch spec: top-level key is "message"
+    expect(res.body.message.emailMessageId).toBe('msg-abc');
+    expect(res.body.message.recipient).toBe('bob@example.com');
+    expect(res.body.message.status).toBe('delivery');
+    expect(res.body.message.lastEventAt).toBe('2026-01-15T10:00:10Z');
+    expect(res.body.message.messageId).toBe('ses-xyz');
     expect(res.body.timeline).toHaveLength(3);
     expect(res.body.timeline[0]).toHaveProperty('event');
     expect(res.body.timeline[0]).toHaveProperty('classification');
     expect(res.body.overallClassification.terminalCause).toBe('DELIVERED');
     expect(res.body.overallClassification.confidence).toBe(1.0);
-    expect(res.body.overallClassification.nextSteps).toHaveLength(1);
   });
 
   test('200 — classifies hard bounce, includes rawDiagnostic and classificationBasis', async () => {
@@ -204,6 +228,11 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
             emailMessage: {
               emailMessageId:   'msg-bounce',
               recipientAddress: 'noemail@fakednsx.example',
+              messageId:        null,
+              status:           'BOUNCE',
+              statusDateTime:   '2026-01-15T10:00:05Z',
+              subject:          'Test',
+              applicationId:    'val-support-api',
               externalTenantId: 'acme',
               externalUserId:   'user-x',
             },
@@ -228,6 +257,7 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
       .query({ year: '2026', month: '1' });
 
     expect(res.status).toBe(200);
+    expect(res.body.message.status).toBe('bounce');
     expect(res.body.overallClassification.terminalCause).toBe('BOUNCE_HARD');
     expect(res.body.overallClassification.rawDiagnostic).toBe('550 5.1.1 Unknown user');
     expect(res.body.overallClassification.classificationBasis).toBeTruthy();

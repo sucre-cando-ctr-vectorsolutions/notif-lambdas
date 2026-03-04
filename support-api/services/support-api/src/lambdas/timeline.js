@@ -13,7 +13,7 @@ const { classify }               = require('support-common/src/classifier');
  * Lambda handler for GET /messages/:messageId/timeline
  *
  * Path parameter messageId is in event.pathParameters.
- * year and month are required query parameters.
+ * year and month are required query parameters (partition pruning).
  */
 async function handler(event, context) {
   const requestId = getRequestId(context, event.headers || {});
@@ -109,12 +109,16 @@ async function handler(event, context) {
 
   const response = {
     requestId,
-    emailMessage: {
-      emailMessageId:   emailMessage.emailMessageId   || messageId,
-      recipientAddress: emailMessage.recipientAddress || null,
-      senderAddress:    emailMessage.fromAddress       || null,
-      subject:          emailMessage.subject          || null,
-      statusDateTime:   emailMessage.statusDateTime   || null,
+    // Arch spec: top-level key is "message" with renamed fields
+    message: {
+      emailMessageId: emailMessage.emailMessageId || messageId,
+      recipient:      emailMessage.recipientAddress || null,
+      subject:        emailMessage.subject           || null,
+      status:         (emailMessage.status || '').toLowerCase() || null,
+      lastEventAt:    emailMessage.statusDateTime    || null,
+      messageId:      emailMessage.messageId         || null,
+      // Extra context fields (not in arch spec response but useful for CX)
+      applicationId:    emailMessage.applicationId    || null,
       externalTenantId: emailMessage.externalTenantId || null,
       externalUserId:   emailMessage.externalUserId   || null,
     },
