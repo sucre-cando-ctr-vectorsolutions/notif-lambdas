@@ -35,6 +35,11 @@ const ALL_STATUSES = [
 
 const PAGE_SIZES = [10, 20, 50, 100]
 
+const CLASSIFIER_VERSIONS = [
+  { value: 'v1', label: 'v1 — Rule-based' },
+  { value: 'v2', label: 'v2 — Rule-graph' },
+]
+
 export default function SearchForm({ onSearch, loading }) {
   const now = new Date()
   const [tenantSelect, setTenantSelect] = useState('tenant-seed')
@@ -48,6 +53,7 @@ export default function SearchForm({ onSearch, loading }) {
   const [dateTo, setDateTo]     = useState('')
   const [statuses, setStatuses] = useState([])
   const [pageSize, setPageSize] = useState(20)
+  const [classifierVersion, setClassifierVersion] = useState('v2')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [dateError, setDateError] = useState('')
 
@@ -100,6 +106,7 @@ export default function SearchForm({ onSearch, loading }) {
       statuses: statuses.length > 0 ? statuses : null,
       pageSize,
       page: 1,
+      classifierVersion,
     })
   }
 
@@ -242,6 +249,27 @@ export default function SearchForm({ onSearch, loading }) {
                   />
                   {s}
                 </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Inference version */}
+          <div>
+            <label className={labelClass}>Inference version</label>
+            <div className="flex gap-2 mt-1">
+              {CLASSIFIER_VERSIONS.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setClassifierVersion(value)}
+                  className={`flex-1 py-1.5 px-3 rounded-lg border text-xs font-medium transition-colors ${
+                    classifierVersion === value
+                      ? 'bg-blue-600 border-blue-600 text-white'
+                      : 'bg-white border-gray-300 text-gray-600 hover:border-blue-400 hover:text-blue-600'
+                  }`}
+                >
+                  {label}
+                </button>
               ))}
             </div>
           </div>

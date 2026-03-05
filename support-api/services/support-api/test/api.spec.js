@@ -269,6 +269,41 @@ describe('GET /api/v1/messages/:messageId/timeline', () => {
     expect(res.body.overallClassification.explanation).toMatch(/permanent/i);
   });
 
+  test('200 — v2 engine: rulePath present in overallClassification', async () => {
+    nock('http://mock-graphql.local')
+      .post('/graphql')
+      .reply(200, {
+        data: {
+          emailMessageTimeline: {
+            emailMessage: {
+              emailMessageId:   'msg-v2',
+              recipientAddress: 'carol@example.com',
+              messageId:        'ses-v2',
+              status:           'DELIVERY',
+              statusDateTime:   '2026-01-15T10:00:10Z',
+              subject:          'V2 test',
+              applicationId:    'val-support-api',
+              externalTenantId: 'acme',
+              externalUserId:   'user-carol',
+            },
+            events: [
+              { emailDeliveryEventId: 'e1', eventType: 'SUBMITTED', eventTime: '2026-01-15T10:00:00Z' },
+              { emailDeliveryEventId: 'e2', eventType: 'DELIVERY',  eventTime: '2026-01-15T10:00:10Z' },
+            ],
+          },
+        },
+      });
+
+    const res = await request(app)
+      .get('/api/v1/messages/msg-v2/timeline')
+      .query({ year: '2026', month: '1', taxonomyVersion: 'v2' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.overallClassification.terminalCause).toBe('DELIVERED');
+    expect(Array.isArray(res.body.overallClassification.rulePath)).toBe(true);
+    expect(res.body.overallClassification.rulePath.length).toBeGreaterThan(0);
+  });
+
   test('502 — upstream GraphQL error surfaced', async () => {
     nock('http://mock-graphql.local')
       .post('/graphql')

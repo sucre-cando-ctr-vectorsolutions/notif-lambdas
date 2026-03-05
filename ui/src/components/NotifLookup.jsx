@@ -71,6 +71,7 @@ export default function NotifLookup() {
         messageId: msg.id,
         year,
         month,
+        classifierVersion: lastParams?.classifierVersion,
       })
       setTimelineData(result)
     } catch (err) {

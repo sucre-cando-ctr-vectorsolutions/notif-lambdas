@@ -22,7 +22,7 @@ async function handler(event, context) {
 
   const messageId = (event.pathParameters || {}).messageId;
   const qs        = event.queryStringParameters || {};
-  const { year, month } = qs;
+  const { year, month, taxonomyVersion, debug } = qs;
 
   logger.info('timeline_start', { messageId });
 
@@ -82,20 +82,25 @@ async function handler(event, context) {
   const emailMessage = timelineResult.emailMessage;
 
   // ── Classify ────────────────────────────────────────────────────────────────
+  const classifyOpts = {
+    version: taxonomyVersion || undefined,
+    debug:   debug === 'true',
+  };
+
   let overallClassification;
   try {
-    overallClassification = classify(rawEvents);
+    overallClassification = classify(rawEvents, classifyOpts);
   } catch (err) {
     logger.warn('classification_failed', { error: err.message });
     overallClassification = {
-      taxonomyVersion:     'v1',
+      taxonomyVersion:     taxonomyVersion || 'v1',
       terminalCause:       'UNKNOWN',
       contributingCauses:  [],
-      confidence:          0,
       explanation:         'Classification failed due to an internal error.',
       nextSteps:           [],
       rawDiagnostic:       null,
       classificationBasis: null,
+      rulePath:            null,
     };
   }
 

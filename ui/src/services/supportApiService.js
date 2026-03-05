@@ -20,8 +20,9 @@ async function searchMessages({ externalTenantId, applicationId, year, month, re
   return data
 }
 
-async function getTimeline({ messageId, year, month }) {
+async function getTimeline({ messageId, year, month, classifierVersion }) {
   const params = new URLSearchParams({ year: String(year), month: String(month) })
+  if (classifierVersion) params.set('taxonomyVersion', classifierVersion)
   const res = await fetch(`${BASE_URL}/messages/${encodeURIComponent(messageId)}/timeline?${params}`)
   const data = await res.json()
   if (!res.ok) throw new Error(data.error?.message || `Request failed: ${res.status}`)

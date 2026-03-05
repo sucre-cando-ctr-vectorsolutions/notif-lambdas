@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Support API",
-    "description": "Email notification troubleshooting API.\n\n**Local dev:** set `baseUrl` to `http://localhost:3000/api/v1` and leave `authToken` empty (AUTH_MODE=none skips JWT validation).\n\n**Deployed:** set `baseUrl` to the API Gateway URL and `authToken` to a valid Okta Bearer token.",
+    "description": "Email notification troubleshooting API.\n\n**Local dev:** set `baseUrl` to `http://localhost:3000/api/v1` and leave `authToken` empty (`AUTH_MODE=none` skips JWT validation).\n\n**Deployed:** set `baseUrl` to the API Gateway URL and `authToken` to a valid Okta Bearer token.\n\n---\n### Taxonomy versions\n- `v1` — hard-coded rule list, returns `confidence` score\n- `v2` — data-driven rule-graph engine; returns `rulePath` (nodes visited), no `confidence`\n\nControl which version is used per timeline request with the `taxonomyVersion` query param (or set the collection variable).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -18,9 +18,15 @@
     },
     {
       "key": "externalTenantId",
-      "value": "acme-corp",
+      "value": "tenant-seed",
       "type": "string",
-      "description": "Tenant GUID / identifier to scope searches."
+      "description": "Tenant identifier to scope searches."
+    },
+    {
+      "key": "applicationId",
+      "value": "00000000-0000-0000-0000-000000000000",
+      "type": "string",
+      "description": "Application UUID forwarded to the GraphQL service. Required for data scoping."
     },
     {
       "key": "messageId",
@@ -35,14 +41,20 @@
     },
     {
       "key": "month",
-      "value": "1",
+      "value": "3",
       "type": "string"
+    },
+    {
+      "key": "taxonomyVersion",
+      "value": "v2",
+      "type": "string",
+      "description": "Classifier version used by the timeline endpoint. 'v2' = rule-graph engine (default). 'v1' = legacy rule list."
     }
   ],
   "item": [
     {
       "name": "Search",
-      "description": "GET /messages/search — find email messages by time partition and tenant.",
+      "description": "GET /messages/search — find email messages by time partition and tenant.\n\nReturns paginated results with fields: `id`, `recipient`, `subject`, `status` (lowercase), `lastEventAt`, and `hasNextPage`.",
       "item": [
         {
           "name": "Search — happy path",
@@ -56,16 +68,17 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}",
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&applicationId={{applicationId}}&year={{year}}&month={{month}}",
               "host": ["{{baseUrl}}"],
               "path": ["messages", "search"],
               "query": [
                 { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "applicationId",    "value": "{{applicationId}}" },
                 { "key": "year",             "value": "{{year}}" },
                 { "key": "month",            "value": "{{month}}" }
               ]
             },
-            "description": "Returns the first page of email messages for the given tenant and month partition."
+            "description": "Returns the first page of email messages for the given tenant, application, and month partition."
           },
           "response": [
             {
@@ -73,7 +86,7 @@
               "status": "OK",
               "code": 200,
               "header": [{ "key": "Content-Type", "value": "application/json" }],
-              "body": "{\n  \"requestId\": \"uuid\",\n  \"messages\": [\n    {\n      \"emailMessageId\":   \"msg-001\",\n      \"recipientAddress\": \"alice@example.com\",\n      \"externalUserId\":   \"user-001\",\n      \"externalTenantId\": \"acme-corp\",\n      \"statusDateTime\":   \"2026-01-15T10:05:00Z\",\n      \"lastEventType\":    \"DELIVERY\"\n    }\n  ],\n  \"pagination\": { \"page\": 1, \"pageSize\": 20, \"hasNext\": false, \"totalCount\": 1 }\n}"
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"messages\": [\n    {\n      \"id\":          \"msg-001\",\n      \"recipient\":   \"alice@example.com\",\n      \"subject\":     \"Your monthly report\",\n      \"status\":      \"delivery\",\n      \"lastEventAt\": \"2026-03-15T10:05:00Z\"\n    },\n    {\n      \"id\":          \"msg-002\",\n      \"recipient\":   \"bob@example.com\",\n      \"subject\":     \"Welcome to SafeLMS\",\n      \"status\":      \"bounce\",\n      \"lastEventAt\": \"2026-03-15T09:00:10Z\"\n    }\n  ],\n  \"pagination\": { \"page\": 1, \"pageSize\": 20, \"hasNextPage\": false, \"totalCount\": 2 }\n}"
             }
           ]
         },
@@ -85,11 +98,12 @@
               { "key": "Authorization", "value": "Bearer {{authToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}&page=2&pageSize=10",
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&applicationId={{applicationId}}&year={{year}}&month={{month}}&page=2&pageSize=10",
               "host": ["{{baseUrl}}"],
               "path": ["messages", "search"],
               "query": [
                 { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "applicationId",    "value": "{{applicationId}}" },
                 { "key": "year",             "value": "{{year}}" },
                 { "key": "month",            "value": "{{month}}" },
                 { "key": "page",             "value": "2" },
@@ -107,15 +121,16 @@
               { "key": "Authorization", "value": "Bearer {{authToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}&dateFrom=2026-01-10T00:00:00Z&dateTo=2026-01-20T23:59:59Z",
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&applicationId={{applicationId}}&year={{year}}&month={{month}}&dateFrom=2026-03-10T00:00:00Z&dateTo=2026-03-20T23:59:59Z",
               "host": ["{{baseUrl}}"],
               "path": ["messages", "search"],
               "query": [
                 { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "applicationId",    "value": "{{applicationId}}" },
                 { "key": "year",             "value": "{{year}}" },
                 { "key": "month",            "value": "{{month}}" },
-                { "key": "dateFrom",         "value": "2026-01-10T00:00:00Z" },
-                { "key": "dateTo",           "value": "2026-01-20T23:59:59Z" }
+                { "key": "dateFrom",         "value": "2026-03-10T00:00:00Z" },
+                { "key": "dateTo",           "value": "2026-03-20T23:59:59Z" }
               ]
             },
             "description": "dateFrom and dateTo must both fall within the specified year/month partition."
@@ -123,24 +138,49 @@
           "response": []
         },
         {
-          "name": "Search — filter by recipient",
+          "name": "Search — filter by recipients (comma-separated)",
           "request": {
             "method": "GET",
             "header": [
               { "key": "Authorization", "value": "Bearer {{authToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&year={{year}}&month={{month}}&recipients=alice@example.com",
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&applicationId={{applicationId}}&year={{year}}&month={{month}}&recipients=alice@example.com,bob@example.com",
               "host": ["{{baseUrl}}"],
               "path": ["messages", "search"],
               "query": [
                 { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "applicationId",    "value": "{{applicationId}}" },
                 { "key": "year",             "value": "{{year}}" },
                 { "key": "month",            "value": "{{month}}" },
-                { "key": "recipients",       "value": "alice@example.com" }
+                { "key": "recipients",       "value": "alice@example.com,bob@example.com" }
               ]
             },
-            "description": "Repeat the `recipients` key to filter by multiple addresses (max 25)."
+            "description": "Comma-separated list of recipient addresses (max 25). Pass multiple addresses in a single `recipients` param."
+          },
+          "response": []
+        },
+        {
+          "name": "Search — filter by status",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/search?externalTenantId={{externalTenantId}}&applicationId={{applicationId}}&year={{year}}&month={{month}}&statuses=BOUNCE&statuses=COMPLAINT",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "search"],
+              "query": [
+                { "key": "externalTenantId", "value": "{{externalTenantId}}" },
+                { "key": "applicationId",    "value": "{{applicationId}}" },
+                { "key": "year",             "value": "{{year}}" },
+                { "key": "month",            "value": "{{month}}" },
+                { "key": "statuses",         "value": "BOUNCE" },
+                { "key": "statuses",         "value": "COMPLAINT" }
+              ]
+            },
+            "description": "Filter by one or more delivery statuses. Valid values: SUBMITTED, INTRANSIT, DELIVERY, BOUNCE, COMPLAINT, DELIVERYDELAY, REJECT, SUPPRESSED, ERROR."
           },
           "response": []
         },
@@ -193,33 +233,180 @@
     },
     {
       "name": "Timeline",
-      "description": "GET /messages/:messageId/timeline — fetch delivery events and run deterministic classification.",
+      "description": "GET /messages/:messageId/timeline — fetch delivery events and run deterministic classification.\n\nUse `taxonomyVersion=v2` (default) for the rule-graph engine or `taxonomyVersion=v1` for the legacy classifier.",
       "item": [
         {
-          "name": "Timeline — happy path",
+          "name": "Timeline — v2 (default, BOUNCE_HARD)",
           "request": {
             "method": "GET",
             "header": [
               { "key": "Authorization", "value": "Bearer {{authToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}",
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion={{taxonomyVersion}}",
               "host": ["{{baseUrl}}"],
               "path": ["messages", "{{messageId}}", "timeline"],
               "query": [
-                { "key": "year",  "value": "{{year}}" },
-                { "key": "month", "value": "{{month}}" }
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "{{taxonomyVersion}}" }
               ]
             },
-            "description": "Returns the event timeline and overall classification for the message."
+            "description": "Returns the event timeline and overall v2 classification. Key v2 additions: `rulePath` (nodes evaluated), no `confidence` field."
           },
           "response": [
             {
-              "name": "200 OK — BOUNCE_HARD",
+              "name": "200 OK — v2 BOUNCE_HARD",
               "status": "OK",
               "code": 200,
               "header": [{ "key": "Content-Type", "value": "application/json" }],
-              "body": "{\n  \"requestId\": \"uuid\",\n  \"emailMessage\": {\n    \"emailMessageId\":   \"msg-abc\",\n    \"recipientAddress\": \"bob@example.com\",\n    \"senderAddress\":    \"noreply@acme.com\",\n    \"subject\":          \"Your receipt\",\n    \"statusDateTime\":   \"2026-01-15T10:00:00Z\",\n    \"externalTenantId\": \"acme-corp\",\n    \"externalUserId\":   \"user-bob\"\n  },\n  \"timeline\": [\n    { \"event\": { \"emailDeliveryEventId\": \"e1\", \"eventType\": \"SUBMITTED\", \"eventTime\": \"2026-01-15T10:00:00Z\" }, \"classification\": null },\n    { \"event\": { \"emailDeliveryEventId\": \"e2\", \"eventType\": \"BOUNCE\", \"bounceType\": \"Permanent\", \"bounceStatusCode\": \"550\", \"bounceDiagnosticCode\": \"550 5.1.1 Unknown user\", \"eventTime\": \"2026-01-15T10:00:05Z\" }, \"classification\": null }\n  ],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v1\",\n    \"terminalCause\":       \"BOUNCE_HARD\",\n    \"contributingCauses\": [],\n    \"confidence\":          0.75,\n    \"explanation\":         \"A permanent delivery failure occurred...\",\n    \"rawDiagnostic\":       \"550 5.1.1 Unknown user\",\n    \"classificationBasis\": \"eventType=BOUNCE, bounceType=Permanent, bounceStatusCode=550\",\n    \"nextSteps\": [\"Verify the recipient email address.\", \"Remove from mailing list.\"]\n  }\n}"
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"message\": {\n    \"id\":          \"msg-abc\",\n    \"recipient\":   \"bob@example.com\",\n    \"sender\":      \"noreply@tenant-seed.com\",\n    \"subject\":     \"Your receipt\",\n    \"status\":      \"bounce\",\n    \"lastEventAt\": \"2026-03-15T10:00:05Z\"\n  },\n  \"timeline\": [\n    {\n      \"event\": {\n        \"emailDeliveryEventId\": \"e1\",\n        \"eventType\":           \"SUBMITTED\",\n        \"eventTime\":           \"2026-03-15T10:00:00Z\"\n      }\n    },\n    {\n      \"event\": {\n        \"emailDeliveryEventId\": \"e2\",\n        \"eventType\":           \"BOUNCE\",\n        \"bounceType\":          \"Permanent\",\n        \"bounceStatusCode\":    \"550\",\n        \"bounceDiagnosticCode\": \"550 5.1.1 The email account does not exist\",\n        \"eventTime\":           \"2026-03-15T10:00:05Z\"\n      }\n    }\n  ],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v2\",\n    \"terminalCause\":       \"BOUNCE_HARD\",\n    \"contributingCauses\": [],\n    \"explanation\":         \"A permanent delivery failure occurred. The recipient address does not exist or the domain permanently rejects mail. Retrying the same address will not succeed.\",\n    \"rawDiagnostic\":       \"550 5.1.1 The email account does not exist\",\n    \"classificationBasis\": \"type=BOUNCE, bounceType=permanent, smtpStatus=550\",\n    \"rulePath\": [\n      \"CHECK_COMPLAINT\",\n      \"CHECK_SUPPRESSED\",\n      \"CHECK_BOUNCE_HARD\"\n    ],\n    \"nextSteps\": [\n      \"Verify the recipient email address is correct (check for typos, domain misspellings).\",\n      \"Remove the address from the mailing list to protect sender reputation.\",\n      \"Check that the recipient domain has valid MX records.\",\n      \"Do not retry delivery to this address without a corrected, verified address.\"\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Timeline — v2 DELIVERED with contributing delay",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v2",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v2" }
+              ]
+            },
+            "description": "Demonstrates a DELIVERED outcome with a TRANSIENT_NETWORK contributing cause surfaced from a DELIVERYDELAY event."
+          },
+          "response": [
+            {
+              "name": "200 OK — v2 DELIVERED + TRANSIENT_NETWORK contributing",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"message\": {\n    \"id\":          \"msg-xyz\",\n    \"recipient\":   \"alice@example.com\",\n    \"subject\":     \"Welcome to SafeLMS\",\n    \"status\":      \"delivery\",\n    \"lastEventAt\": \"2026-03-15T10:10:00Z\"\n  },\n  \"timeline\": [\n    { \"event\": { \"emailDeliveryEventId\": \"e1\", \"eventType\": \"SUBMITTED\",    \"eventTime\": \"2026-03-15T10:00:00Z\" } },\n    { \"event\": { \"emailDeliveryEventId\": \"e2\", \"eventType\": \"INTRANSIT\",    \"eventTime\": \"2026-03-15T10:00:05Z\" } },\n    { \"event\": { \"emailDeliveryEventId\": \"e3\", \"eventType\": \"DELIVERYDELAY\", \"delayType\": \"General\", \"eventTime\": \"2026-03-15T10:05:00Z\" } },\n    { \"event\": { \"emailDeliveryEventId\": \"e4\", \"eventType\": \"DELIVERY\",     \"eventTime\": \"2026-03-15T10:10:00Z\" } }\n  ],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v2\",\n    \"terminalCause\":       \"DELIVERED\",\n    \"contributingCauses\": [\"TRANSIENT_NETWORK\"],\n    \"explanation\":         \"The message was successfully delivered to the recipient's mail server.\",\n    \"rawDiagnostic\":       null,\n    \"classificationBasis\": \"type=DELIVERED\",\n    \"rulePath\": [\n      \"CHECK_COMPLAINT\",\n      \"CHECK_SUPPRESSED\",\n      \"CHECK_BOUNCE_HARD\",\n      \"CHECK_REJECT\",\n      \"CHECK_BOUNCE_SOFT\",\n      \"CHECK_DELIVERED\"\n    ],\n    \"nextSteps\": [\"No action required — message was delivered successfully.\"]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Timeline — v2 COMPLAINT",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v2",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v2" }
+              ]
+            },
+            "description": "COMPLAINT has the highest priority in the v2 rule chain — it stops evaluation immediately at the first node."
+          },
+          "response": [
+            {
+              "name": "200 OK — v2 COMPLAINT",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"message\": {\n    \"id\":          \"msg-complaint\",\n    \"recipient\":   \"carol@example.com\",\n    \"subject\":     \"Newsletter — March 2026\",\n    \"status\":      \"complaint\",\n    \"lastEventAt\": \"2026-03-15T12:30:00Z\"\n  },\n  \"timeline\": [\n    { \"event\": { \"emailDeliveryEventId\": \"e1\", \"eventType\": \"SUBMITTED\",  \"eventTime\": \"2026-03-15T12:00:00Z\" } },\n    { \"event\": { \"emailDeliveryEventId\": \"e2\", \"eventType\": \"DELIVERY\",   \"eventTime\": \"2026-03-15T12:00:10Z\" } },\n    { \"event\": { \"emailDeliveryEventId\": \"e3\", \"eventType\": \"COMPLAINT\",  \"eventTime\": \"2026-03-15T12:30:00Z\" } }\n  ],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v2\",\n    \"terminalCause\":       \"COMPLAINT\",\n    \"contributingCauses\": [],\n    \"explanation\":         \"The recipient marked the message as spam. High complaint rates degrade sender reputation and may trigger further restrictions.\",\n    \"rawDiagnostic\":       null,\n    \"classificationBasis\": \"type=COMPLAINT\",\n    \"rulePath\": [\"CHECK_COMPLAINT\"],\n    \"nextSteps\": [\n      \"Remove the recipient from your mailing list immediately and add to suppression.\",\n      \"Review the message content and sending cadence for compliance with anti-spam regulations.\",\n      \"Investigate whether the campaign content is likely to trigger spam filters.\",\n      \"Monitor aggregate complaint rate — rates above 0.1% risk account suspension.\"\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Timeline — v2 THROTTLED",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v2",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v2" }
+              ]
+            },
+            "description": "ERROR event with errorCode=TOO_MANY_REQUESTS is classified as THROTTLED by the CHECK_THROTTLED node."
+          },
+          "response": [
+            {
+              "name": "200 OK — v2 THROTTLED",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"message\": {\n    \"id\":          \"msg-throttle\",\n    \"recipient\":   \"dave@example.com\",\n    \"subject\":     \"Your invoice\",\n    \"status\":      \"error\",\n    \"lastEventAt\": \"2026-03-15T08:00:02Z\"\n  },\n  \"timeline\": [\n    { \"event\": { \"emailDeliveryEventId\": \"e1\", \"eventType\": \"SUBMITTED\", \"eventTime\": \"2026-03-15T08:00:00Z\" } },\n    { \"event\": { \"emailDeliveryEventId\": \"e2\", \"eventType\": \"ERROR\", \"errorCode\": \"TOO_MANY_REQUESTS\", \"eventTime\": \"2026-03-15T08:00:02Z\" } }\n  ],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v2\",\n    \"terminalCause\":       \"THROTTLED\",\n    \"contributingCauses\": [],\n    \"explanation\":         \"The message was delayed or dropped because a sending rate limit was exceeded. The sending account or recipient domain has reached its allowed throughput.\",\n    \"rawDiagnostic\":       null,\n    \"classificationBasis\": \"type=ERROR, errorCode=TOO_MANY_REQUESTS\",\n    \"rulePath\": [\n      \"CHECK_COMPLAINT\",\n      \"CHECK_SUPPRESSED\",\n      \"CHECK_BOUNCE_HARD\",\n      \"CHECK_REJECT\",\n      \"CHECK_BOUNCE_SOFT\",\n      \"CHECK_DELIVERED\",\n      \"CHECK_THROTTLED\"\n    ],\n    \"nextSteps\": [\n      \"Review your current send rate against your account's allowed limits.\",\n      \"Implement exponential backoff and retry logic for throttled messages.\",\n      \"Distribute sends more evenly across time to stay within rate limits.\",\n      \"Request a sending limit increase through the platform if higher volume is legitimately expected.\"\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Timeline — v2 with debug",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v2&debug=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v2" },
+                { "key": "debug",           "value": "true" }
+              ]
+            },
+            "description": "Pass `debug=true` to include a per-node evaluation log in `overallClassification.debug`. Shows how many events each node examined and whether it matched."
+          },
+          "response": [
+            {
+              "name": "200 OK — v2 with debug log",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"message\": { \"id\": \"msg-abc\", \"recipient\": \"bob@example.com\", \"subject\": \"Your receipt\", \"status\": \"bounce\", \"lastEventAt\": \"2026-03-15T10:00:05Z\" },\n  \"timeline\": [],\n  \"overallClassification\": {\n    \"taxonomyVersion\": \"v2\",\n    \"terminalCause\":   \"BOUNCE_HARD\",\n    \"contributingCauses\": [],\n    \"explanation\": \"A permanent delivery failure occurred...\",\n    \"rawDiagnostic\": \"550 5.1.1 The email account does not exist\",\n    \"classificationBasis\": \"type=BOUNCE, bounceType=permanent, smtpStatus=550\",\n    \"rulePath\": [\"CHECK_COMPLAINT\", \"CHECK_SUPPRESSED\", \"CHECK_BOUNCE_HARD\"],\n    \"nextSteps\": [],\n    \"debug\": [\n      { \"node\": \"CHECK_COMPLAINT\",  \"candidates\": 0, \"matched\": 0, \"isMatch\": false },\n      { \"node\": \"CHECK_SUPPRESSED\", \"candidates\": 0, \"matched\": 0, \"isMatch\": false },\n      { \"node\": \"CHECK_BOUNCE_HARD\",\"candidates\": 1, \"matched\": 1, \"isMatch\": true  }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Timeline — v1 (legacy classifier)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v1",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v1" }
+              ]
+            },
+            "description": "Force v1 classifier. Response includes `confidence` score; no `rulePath`."
+          },
+          "response": [
+            {
+              "name": "200 OK — v1 BOUNCE_HARD",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"requestId\": \"uuid\",\n  \"message\": {\n    \"id\":          \"msg-abc\",\n    \"recipient\":   \"bob@example.com\",\n    \"subject\":     \"Your receipt\",\n    \"status\":      \"bounce\",\n    \"lastEventAt\": \"2026-03-15T10:00:05Z\"\n  },\n  \"timeline\": [],\n  \"overallClassification\": {\n    \"taxonomyVersion\":     \"v1\",\n    \"terminalCause\":       \"BOUNCE_HARD\",\n    \"contributingCauses\": [],\n    \"confidence\":          0.75,\n    \"explanation\":         \"A permanent delivery failure occurred. The recipient address does not exist or the domain permanently rejects mail. Retrying the same address will not succeed.\",\n    \"rawDiagnostic\":       \"550 5.1.1 Unknown user\",\n    \"classificationBasis\": \"eventType=BOUNCE, bounceType=Permanent, bounceStatusCode=550\",\n    \"nextSteps\": [\n      \"Verify the recipient email address is correct.\",\n      \"Remove from mailing list to protect sender reputation.\"\n    ]\n  }\n}"
             }
           ]
         },
@@ -256,7 +443,7 @@
                 { "key": "month", "value": "{{month}}" }
               ]
             },
-            "description": "Expects 404 NOT_FOUND when the GraphQL service returns no emailMessage."
+            "description": "Expects 404 NOT_FOUND when the GraphQL service returns no message."
           },
           "response": [
             {
@@ -267,6 +454,50 @@
               "body": "{\n  \"requestId\": \"uuid\",\n  \"error\": { \"code\": \"NOT_FOUND\", \"message\": \"Message msg-does-not-exist not found\" }\n}"
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Classification — v2 reference",
+      "description": "Reference examples showing the v2 taxonomy rule-graph classification output for every canonical terminal cause.\n\nThe rule chain priority order is:\nCOMPLAINT → SUPPRESSED → BOUNCE_HARD → REJECT_POLICY → BOUNCE_SOFT → DELIVERED → THROTTLED → SENDER_CONFIG → TRANSIENT_NETWORK → UNKNOWN\n\nThe `rulePath` array shows which nodes were visited before a match was found. Contributing causes (from DELAY or ERROR events) are reported independently and never override the terminal cause.",
+      "item": [
+        {
+          "name": "[ref] v2 causes — all canonical values",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v2",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v2" }
+              ]
+            },
+            "description": "Canonical `terminalCause` values produced by v2:\n\n| Cause             | Triggered by                                         |\n|-------------------|------------------------------------------------------|\n| `COMPLAINT`       | COMPLAINT event (highest priority)                   |\n| `SUPPRESSED`      | SUPPRESSED event                                     |\n| `BOUNCE_HARD`     | BOUNCE + bounceType=Permanent                        |\n| `REJECT_POLICY`   | REJECT event                                         |\n| `BOUNCE_SOFT`     | BOUNCE + bounceType=Transient or Undetermined        |\n| `DELIVERED`       | DELIVERY event                                       |\n| `THROTTLED`       | ERROR + errorCode in [TOO_MANY_REQUESTS, LIMIT_EXCEEDED, AccountThrottled] |\n| `SENDER_CONFIG`   | ERROR + errorCode in [CONFIGURATION_ERROR, BAD_REQUEST, INVALID_INPUT, DomainNotVerified, InvalidDomain, AccountSuspended] |\n| `TRANSIENT_NETWORK` | ERROR + errorCode in [DATABASE_ERROR, CONCURRENT_MODIFICATION] |\n| `UNKNOWN`         | No matching event / unrecognised ERROR errorCode     |\n\nContributing causes from DELAY events:\n- `TRANSIENT_NETWORK` — delayType: General, InternalFailure, TransientCommunicationFailure\n- `THROTTLED`         — delayType: RecipientThrottled, SendingAccountThrottled, DailyMessageQuotaExceeded, MaxSendingRateExceeded, AccountDailyQuotaExceeded\n- `SENDER_CONFIG`     — delayType: SendingAccountSuspended, SendingAccountReputationIssue, ConfigurationResponseRedirect"
+          },
+          "response": []
+        },
+        {
+          "name": "[ref] v2 vs v1 diff",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/messages/{{messageId}}/timeline?year={{year}}&month={{month}}&taxonomyVersion=v2",
+              "host": ["{{baseUrl}}"],
+              "path": ["messages", "{{messageId}}", "timeline"],
+              "query": [
+                { "key": "year",            "value": "{{year}}" },
+                { "key": "month",           "value": "{{month}}" },
+                { "key": "taxonomyVersion", "value": "v2" }
+              ]
+            },
+            "description": "v1 vs v2 response field differences:\n\n| Field                 | v1     | v2     | Notes                                      |\n|-----------------------|--------|--------|--------------------------------------------|\n| `taxonomyVersion`     | `\"v1\"` | `\"v2\"` |                                            |\n| `terminalCause`       | ✓      | ✓      | Same canonical values                      |\n| `contributingCauses`  | ✓      | ✓      | Same values; detection rules differ        |\n| `confidence`          | ✓      | —      | Removed in v2                              |\n| `explanation`         | ✓      | ✓      | Template-interpolated in v2                |\n| `nextSteps`           | ✓      | ✓      | Template-interpolated in v2                |\n| `rawDiagnostic`       | ✓      | ✓      |                                            |\n| `classificationBasis` | ✓      | ✓      | v2 uses `type=` instead of `eventType=`    |\n| `rulePath`            | —      | ✓      | New in v2 — list of evaluated node IDs     |\n| `debug`               | —      | ✓      | New in v2 — only when `?debug=true`        |"
+          },
+          "response": []
         }
       ]
     }

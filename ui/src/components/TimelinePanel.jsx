@@ -135,9 +135,16 @@ export default function TimelinePanel({ data, loading, error, onClose }) {
             <div className={`border rounded-lg p-4 space-y-2 ${causeStyle}`}>
               <div className="flex items-center justify-between">
                 <span className="font-bold text-sm">{classification.terminalCause}</span>
-                <span className="text-xs opacity-75">
-                  Confidence: {Math.round((classification.confidence || 0) * 100)}%
-                </span>
+                <div className="flex items-center gap-2">
+                  {classification.taxonomyVersion && (
+                    <span className="text-xs bg-black/10 rounded px-1.5 py-0.5 font-mono opacity-75">
+                      {classification.taxonomyVersion}
+                    </span>
+                  )}
+                  <span className="text-xs opacity-75">
+                    Confidence: {Math.round((classification.confidence || 0) * 100)}%
+                  </span>
+                </div>
               </div>
               <p className="text-xs leading-relaxed opacity-90">{classification.explanation}</p>
 
