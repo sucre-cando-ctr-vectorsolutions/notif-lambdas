@@ -1,0 +1,57 @@
+{
+  "DELIVERED": [
+    "No action required — message was delivered successfully."
+  ],
+  "SUPPRESSED": [
+    "Check the suppression list for the recipient address.",
+    "If suppression is incorrect (e.g., erroneous bounce), remove the address from the suppression list and re-send.",
+    "Identify and review the original event that triggered suppression (look for prior BOUNCE_HARD or COMPLAINT events)."
+  ],
+  "BOUNCE_HARD": [
+    "Verify the recipient email address is correct (check for typos, domain misspellings).",
+    "Remove the address from the mailing list to protect sender reputation.",
+    "Check that the recipient domain has valid MX records.",
+    "Do not retry delivery to this address without a corrected, verified address."
+  ],
+  "BOUNCE_SOFT": [
+    "Wait for the next scheduled retry — this is a temporary failure.",
+    "If repeated soft bounces accumulate over several days, consider removing the address.",
+    "Check whether the recipient's mailbox quota is exceeded (MailboxFull sub-type).",
+    "Monitor for escalation to a hard bounce."
+  ],
+  "COMPLAINT": [
+    "Remove the recipient from your mailing list immediately and add to suppression.",
+    "Review the message content and sending cadence for compliance with anti-spam regulations.",
+    "Investigate whether the campaign content is likely to trigger spam filters.",
+    "Monitor aggregate complaint rate — rates above 0.1% risk account suspension."
+  ],
+  "REJECT_POLICY": [
+    "Review the message content for policy violations (prohibited content, excessive links, spam keywords).",
+    "Check whether the sender IP or domain is listed on a public blocklist (e.g., Spamhaus).",
+    "Verify that SPF, DKIM, and DMARC DNS records are correctly configured for the sending domain.",
+    "Contact support if the rejection appears incorrect and provide the messageId and bounce diagnostic."
+  ],
+  "THROTTLED": [
+    "Review your current send rate against your account's allowed limits.",
+    "Implement exponential backoff and retry logic for throttled messages.",
+    "Distribute sends more evenly across time to stay within rate limits.",
+    "Request a sending limit increase through the platform if higher volume is legitimately expected."
+  ],
+  "TRANSIENT_NETWORK": [
+    "Retry the send after a brief delay — this error is expected to resolve automatically.",
+    "Check the notification service status page for active incidents.",
+    "If transient failures persist for more than 30 minutes, escalate to the platform team with the applicationId and time range."
+  ],
+  "SENDER_CONFIG": [
+    "Verify that the sending identity (email address or domain) is verified and active.",
+    "Check SPF, DKIM, and DMARC DNS records for the sending domain.",
+    "Confirm the applicationId is associated with a valid, non-suspended account.",
+    "Review recent configuration changes to the sending identity.",
+    "Contact support if configuration appears correct and the issue persists."
+  ],
+  "UNKNOWN": [
+    "Review the raw event data attached to this timeline for additional diagnostic codes.",
+    "Check provider-level delivery logs using the providerMessageId if available.",
+    "Escalate to the platform team with the messageId, applicationId, and tenantId."
+  ]
+}

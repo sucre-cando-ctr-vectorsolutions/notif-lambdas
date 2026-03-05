@@ -1,0 +1,12 @@
+{
+  "DELIVERED":         "The message was successfully delivered to the recipient's mail server.",
+  "SUPPRESSED":        "The recipient address is on a suppression list. This typically follows a prior hard bounce or spam complaint. The sending service will not retry delivery to suppressed addresses.",
+  "BOUNCE_HARD":       "A permanent delivery failure occurred. The recipient address does not exist or the domain permanently rejects mail. Retrying the same address will not succeed.",
+  "BOUNCE_SOFT":       "A temporary delivery failure occurred. The recipient's mailbox may be full or their server is temporarily unavailable. Delivery may succeed after a retry window.",
+  "COMPLAINT":         "The recipient marked the message as spam. High complaint rates degrade sender reputation and may trigger further restrictions.",
+  "REJECT_POLICY":     "The message was rejected due to a policy violation — this includes content filtering, IP/domain blocklisting, or sending policy rules.",
+  "THROTTLED":         "The message was delayed or dropped because a sending rate limit was exceeded. The sending account or recipient domain has reached its allowed throughput.",
+  "TRANSIENT_NETWORK": "A temporary infrastructure or network error prevented delivery. The condition is expected to resolve without manual intervention.",
+  "SENDER_CONFIG":     "A sender configuration problem prevented delivery. This may include an unverified sending identity, missing or incorrect DNS records (SPF/DKIM/DMARC), or a suspended account.",
+  "UNKNOWN":           "The delivery outcome could not be determined from the available event data. Further investigation using provider logs or the messageId is required."
+}

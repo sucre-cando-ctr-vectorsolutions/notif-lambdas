@@ -1,0 +1,11 @@
+{
+  "_description": "No terminal outcome — only in-flight events, classification is UNKNOWN",
+  "events": [
+    { "eventId": "e1", "eventType": "SUBMITTED",  "eventTime": "2024-03-01T04:00:00Z" },
+    { "eventId": "e2", "eventType": "INTRANSIT",  "eventTime": "2024-03-01T04:00:05Z" }
+  ],
+  "expected": {
+    "terminalCause":      "UNKNOWN",
+    "contributingCauses": []
+  }
+}

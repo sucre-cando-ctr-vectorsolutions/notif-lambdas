@@ -1,0 +1,11 @@
+{
+  "_description": "Rate-limit throttle via ERROR event with TOO_MANY_REQUESTS errorCode",
+  "events": [
+    { "eventId": "e1", "eventType": "SUBMITTED",  "eventTime": "2024-03-01T06:00:00Z" },
+    { "eventId": "e2", "eventType": "ERROR", "errorCode": "TOO_MANY_REQUESTS", "eventTime": "2024-03-01T06:00:02Z" }
+  ],
+  "expected": {
+    "terminalCause":      "THROTTLED",
+    "contributingCauses": []
+  }
+}

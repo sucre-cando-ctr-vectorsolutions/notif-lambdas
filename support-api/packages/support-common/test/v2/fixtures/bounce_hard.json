@@ -1,0 +1,22 @@
+{
+  "_description": "Hard bounce — recipient address does not exist",
+  "events": [
+    { "eventId": "e1", "eventType": "SUBMITTED", "eventTime": "2024-03-01T09:00:00Z" },
+    { "eventId": "e2", "eventType": "INTRANSIT",  "eventTime": "2024-03-01T09:00:03Z" },
+    {
+      "eventId":            "e3",
+      "eventType":          "BOUNCE",
+      "bounceType":         "Permanent",
+      "bounceSubType":      "NoEmail",
+      "bounceStatusCode":   "550",
+      "bounceDiagnosticCode": "550 5.1.1 The email account does not exist",
+      "eventTime":          "2024-03-01T09:00:10Z"
+    }
+  ],
+  "expected": {
+    "terminalCause":      "BOUNCE_HARD",
+    "contributingCauses": [],
+    "rawDiagnostic":      "550 5.1.1 The email account does not exist",
+    "smtpStatus":         "550"
+  }
+}

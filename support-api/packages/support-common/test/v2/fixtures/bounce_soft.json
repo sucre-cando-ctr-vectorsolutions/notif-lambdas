@@ -1,0 +1,18 @@
+{
+  "_description": "Soft bounce — mailbox temporarily full",
+  "events": [
+    { "eventId": "e1", "eventType": "SUBMITTED", "eventTime": "2024-03-01T08:00:00Z" },
+    {
+      "eventId":        "e2",
+      "eventType":      "BOUNCE",
+      "bounceType":     "Transient",
+      "bounceSubType":  "MailboxFull",
+      "bounceStatusCode": "452",
+      "eventTime":      "2024-03-01T08:00:05Z"
+    }
+  ],
+  "expected": {
+    "terminalCause":      "BOUNCE_SOFT",
+    "contributingCauses": []
+  }
+}

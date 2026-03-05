@@ -10,30 +10,31 @@ const {
   computeConfidence,
 } = require('./rules');
 
+const { classify: classifyV2 } = require('./v2/index');
+
 const DEFAULT_VERSION = process.env.TAXONOMY_VERSION || 'v1';
 
 /**
  * Classifies a notification delivery timeline deterministically.
  *
+ * Dispatches to the v2 rule-graph engine when version starts with 'v2',
+ * otherwise uses the v1 engine.
+ *
  * @param {object[]} rawEvents - Events from GraphQL (emailDeliveryEvents)
- * @param {object}   opts      - { version: string }
- * @returns {{
- *   taxonomyVersion: string,
- *   terminalCause: string,
- *   contributingCauses: string[],
- *   confidence: number,
- *   explanation: string,
- *   nextSteps: string[],
- *   rawDiagnostic: string|null,
- *   classificationBasis: string|null
- * }}
+ * @param {object}   [opts]    - { version: string, debug: boolean }
  */
 function classify(rawEvents, opts) {
-  const version  = (opts && opts.version) || DEFAULT_VERSION;
+  const version = (opts && opts.version) || DEFAULT_VERSION;
+
+  if (version.startsWith('v2')) {
+    return classifyV2(rawEvents, opts);
+  }
+
+  // ── v1 engine ────────────────────────────────────────────────────────────
   const taxonomy = loadTaxonomy(version);
   const events   = normalizeTimeline(rawEvents);
 
-  const terminalResults    = []; // { cause, rawDiagnostic, classificationBasis }
+  const terminalResults    = [];
   const contributingCauses = [];
 
   for (const event of events) {
@@ -53,7 +54,6 @@ function classify(rawEvents, opts) {
   const terminalCause  = resolvePrecedence(terminalCauses);
   const confidence     = computeConfidence(terminalCause, contributingCauses, events);
 
-  // Diagnostic fields come from the winning terminal event
   const winningResult = terminalResults.find(r => r.cause === terminalCause);
 
   const explanation = taxonomy.explanations[terminalCause]

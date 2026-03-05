@@ -1,0 +1,12 @@
+{
+  "_description": "Spam complaint — COMPLAINT beats DELIVERED (higher precedence)",
+  "events": [
+    { "eventId": "e1", "eventType": "SUBMITTED",  "eventTime": "2024-03-01T07:00:00Z" },
+    { "eventId": "e2", "eventType": "DELIVERY",   "eventTime": "2024-03-01T07:00:10Z" },
+    { "eventId": "e3", "eventType": "COMPLAINT",  "eventTime": "2024-03-01T07:30:00Z" }
+  ],
+  "expected": {
+    "terminalCause":      "COMPLAINT",
+    "contributingCauses": []
+  }
+}

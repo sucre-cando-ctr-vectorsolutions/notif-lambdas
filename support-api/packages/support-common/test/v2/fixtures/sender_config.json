@@ -1,0 +1,11 @@
+{
+  "_description": "Sender configuration error — domain not verified",
+  "events": [
+    { "eventId": "e1", "eventType": "SUBMITTED", "eventTime": "2024-03-01T05:00:00Z" },
+    { "eventId": "e2", "eventType": "ERROR", "errorCode": "CONFIGURATION_ERROR", "eventTime": "2024-03-01T05:00:03Z" }
+  ],
+  "expected": {
+    "terminalCause":      "SENDER_CONFIG",
+    "contributingCauses": ["SENDER_CONFIG"]
+  }
+}

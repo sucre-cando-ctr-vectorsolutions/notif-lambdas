@@ -1,0 +1,182 @@
+{
+  "version": "v2",
+  "entryNode": "CHECK_COMPLAINT",
+  "nodes": [
+    {
+      "id": "CHECK_COMPLAINT",
+      "description": "Spam complaint received",
+      "eventFilter": ["COMPLAINT"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "COMPLAINT" }
+      ],
+      "cause": "COMPLAINT",
+      "next": "CHECK_SUPPRESSED"
+    },
+    {
+      "id": "CHECK_SUPPRESSED",
+      "description": "Recipient address is suppressed",
+      "eventFilter": ["SUPPRESSED"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "SUPPRESSED" }
+      ],
+      "cause": "SUPPRESSED",
+      "next": "CHECK_BOUNCE_HARD"
+    },
+    {
+      "id": "CHECK_BOUNCE_HARD",
+      "description": "Permanent hard bounce",
+      "eventFilter": ["BOUNCE"],
+      "matchMode": "latest",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "BOUNCE" },
+        { "field": "bounceType", "op": "equals", "value": "permanent" }
+      ],
+      "cause": "BOUNCE_HARD",
+      "next": "CHECK_REJECT"
+    },
+    {
+      "id": "CHECK_REJECT",
+      "description": "Message rejected by policy",
+      "eventFilter": ["REJECT"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "REJECT" }
+      ],
+      "cause": "REJECT_POLICY",
+      "next": "CHECK_BOUNCE_SOFT"
+    },
+    {
+      "id": "CHECK_BOUNCE_SOFT",
+      "description": "Transient or undetermined bounce",
+      "eventFilter": ["BOUNCE"],
+      "matchMode": "latest",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "BOUNCE" }
+      ],
+      "cause": "BOUNCE_SOFT",
+      "next": "CHECK_DELIVERED"
+    },
+    {
+      "id": "CHECK_DELIVERED",
+      "description": "Message delivered successfully",
+      "eventFilter": ["DELIVERED"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "DELIVERED" }
+      ],
+      "cause": "DELIVERED",
+      "next": "CHECK_THROTTLED"
+    },
+    {
+      "id": "CHECK_THROTTLED",
+      "description": "Rejected or throttled by rate limit",
+      "eventFilter": ["ERROR"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "errorCode", "op": "in", "value": ["TOO_MANY_REQUESTS", "LIMIT_EXCEEDED", "AccountThrottled"] }
+      ],
+      "cause": "THROTTLED",
+      "next": "CHECK_SENDER_CONFIG"
+    },
+    {
+      "id": "CHECK_SENDER_CONFIG",
+      "description": "Sender configuration or identity error",
+      "eventFilter": ["ERROR"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "errorCode", "op": "in", "value": [
+          "CONFIGURATION_ERROR", "BAD_REQUEST", "INVALID_INPUT",
+          "DomainNotVerified", "InvalidDomain", "AccountSuspended"
+        ]}
+      ],
+      "cause": "SENDER_CONFIG",
+      "next": "CHECK_TRANSIENT"
+    },
+    {
+      "id": "CHECK_TRANSIENT",
+      "description": "Transient infrastructure or network error",
+      "eventFilter": ["ERROR"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "errorCode", "op": "in", "value": ["DATABASE_ERROR", "CONCURRENT_MODIFICATION"] }
+      ],
+      "cause": "TRANSIENT_NETWORK",
+      "next": "CHECK_ERROR_FALLBACK"
+    },
+    {
+      "id": "CHECK_ERROR_FALLBACK",
+      "description": "Unclassified error event",
+      "eventFilter": ["ERROR"],
+      "matchMode": "latest",
+      "conditions": [
+        { "field": "type", "op": "equals", "value": "ERROR" }
+      ],
+      "cause": "UNKNOWN",
+      "next": null
+    }
+  ],
+  "contributingNodes": [
+    {
+      "id": "CONTRIB_DELAY_TRANSIENT",
+      "description": "Transient delay contributing factor",
+      "eventFilter": ["DELAY"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "delayType", "op": "in", "value": [
+          "General", "InternalFailure", "TransientCommunicationFailure"
+        ]}
+      ],
+      "cause": "TRANSIENT_NETWORK"
+    },
+    {
+      "id": "CONTRIB_DELAY_THROTTLED",
+      "description": "Rate-limit delay contributing factor",
+      "eventFilter": ["DELAY"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "delayType", "op": "in", "value": [
+          "RecipientThrottled", "SendingAccountThrottled",
+          "DailyMessageQuotaExceeded", "MaxSendingRateExceeded", "AccountDailyQuotaExceeded"
+        ]}
+      ],
+      "cause": "THROTTLED"
+    },
+    {
+      "id": "CONTRIB_DELAY_SENDER",
+      "description": "Sender-configuration delay contributing factor",
+      "eventFilter": ["DELAY"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "delayType", "op": "in", "value": [
+          "SendingAccountSuspended", "SendingAccountReputationIssue", "ConfigurationResponseRedirect"
+        ]}
+      ],
+      "cause": "SENDER_CONFIG"
+    },
+    {
+      "id": "CONTRIB_ERROR_TRANSIENT",
+      "description": "Transient error contributing factor",
+      "eventFilter": ["ERROR"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "errorCode", "op": "in", "value": ["DATABASE_ERROR", "CONCURRENT_MODIFICATION"] }
+      ],
+      "cause": "TRANSIENT_NETWORK"
+    },
+    {
+      "id": "CONTRIB_ERROR_SENDER",
+      "description": "Sender config error contributing factor",
+      "eventFilter": ["ERROR"],
+      "matchMode": "any",
+      "conditions": [
+        { "field": "errorCode", "op": "in", "value": [
+          "CONFIGURATION_ERROR", "BAD_REQUEST", "INVALID_INPUT",
+          "DomainNotVerified", "InvalidDomain", "AccountSuspended"
+        ]}
+      ],
+      "cause": "SENDER_CONFIG"
+    }
+  ]
+}
