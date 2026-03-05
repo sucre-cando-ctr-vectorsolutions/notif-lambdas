@@ -50,14 +50,6 @@ describe('GET /api/v1/messages/search', () => {
     expect(res.body.error.message).toMatch(/month/);
   });
 
-  test('400 — missing recipients', async () => {
-    const res = await request(app)
-      .get('/api/v1/messages/search')
-      .query({ externalTenantId: 'acme', year: '2026', month: '1' });
-    expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/recipients/);
-  });
-
   test('400 — month out of range', async () => {
     const res = await request(app)
       .get('/api/v1/messages/search')
@@ -112,6 +104,18 @@ describe('GET /api/v1/messages/search', () => {
     expect(res.body.messages[0].subject).toBe('Test subject');
     expect(res.body.messages[0].messageId).toBe('ses-abc123');
     expect(res.body.pagination.hasNextPage).toBe(false);
+  });
+
+  test('200 — no recipients (tenant-only search)', async () => {
+    nock('http://mock-graphql.local')
+      .post('/graphql')
+      .reply(200, { data: { searchEmailMessages: { emailMessages: [], pagination: { page: 1, pageSize: 100, hasNextPage: false } } } });
+
+    const res = await request(app)
+      .get('/api/v1/messages/search')
+      .query({ externalTenantId: 'acme', year: '2026', month: '1' });
+
+    expect(res.status).toBe(200);
   });
 
   test('200 — comma-separated recipients parsed correctly', async () => {

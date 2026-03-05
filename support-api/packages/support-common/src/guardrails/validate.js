@@ -39,12 +39,9 @@ function validateSearchInput(params) {
   if (isNaN(year)  || year  < 2000 || year  > 2100) throw new ValidationError('year must be a 4-digit year');
   if (isNaN(month) || month < 1    || month > 12)   throw new ValidationError('month must be between 1 and 12');
 
-  // recipients — required, comma-separated or repeated param (arch spec: max 25)
+  // recipients — optional, comma-separated or repeated param (max 25)
   const recipients = _parseRecipients(params.recipients);
-  if (!recipients || recipients.length === 0) {
-    throw new ValidationError('recipients is required (comma-separated email addresses)');
-  }
-  if (recipients.length > MAX_RECIPIENTS) {
+  if (recipients && recipients.length > MAX_RECIPIENTS) {
     throw new ValidationError(`Too many recipients: max ${MAX_RECIPIENTS}, got ${recipients.length}`);
   }
 
