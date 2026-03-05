@@ -68,7 +68,7 @@ export default function NotifLookup() {
 
     try {
       const result = await supportApiService.getTimeline({
-        messageId: msg.emailMessageId,
+        messageId: msg.id,
         year,
         month,
       })
@@ -119,7 +119,7 @@ export default function NotifLookup() {
               <MessagesTable
                 messages={messages}
                 pagination={pagination}
-                selectedId={selectedMessage?.emailMessageId}
+                selectedId={selectedMessage?.id}
                 onSelect={handleSelectMessage}
                 onPageChange={handlePageChange}
               />

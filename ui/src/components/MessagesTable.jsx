@@ -1,22 +1,24 @@
 import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react'
 
+// API returns status in lowercase (e.g. "delivery"); normalise for badge lookup
 const STATUS_STYLES = {
-  DELIVERY:      'bg-green-100 text-green-800',
-  SUBMITTED:     'bg-blue-100 text-blue-800',
-  INTRANSIT:     'bg-sky-100 text-sky-800',
-  BOUNCE:        'bg-red-100 text-red-800',
-  COMPLAINT:     'bg-orange-100 text-orange-800',
-  DELIVERYDELAY: 'bg-yellow-100 text-yellow-800',
-  REJECT:        'bg-red-200 text-red-900',
-  SUPPRESSED:    'bg-gray-200 text-gray-700',
-  ERROR:         'bg-rose-100 text-rose-800',
+  delivery:      'bg-green-100 text-green-800',
+  submitted:     'bg-blue-100 text-blue-800',
+  intransit:     'bg-sky-100 text-sky-800',
+  bounce:        'bg-red-100 text-red-800',
+  complaint:     'bg-orange-100 text-orange-800',
+  deliverydelay: 'bg-yellow-100 text-yellow-800',
+  reject:        'bg-red-200 text-red-900',
+  suppressed:    'bg-gray-200 text-gray-700',
+  error:         'bg-rose-100 text-rose-800',
 }
 
 function StatusBadge({ status }) {
-  const cls = STATUS_STYLES[status] || 'bg-gray-100 text-gray-600'
+  const key = (status || '').toLowerCase()
+  const cls = STATUS_STYLES[key] || 'bg-gray-100 text-gray-600'
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-      {status || '—'}
+      {status ? status.toUpperCase() : '—'}
     </span>
   )
 }
@@ -42,16 +44,17 @@ export default function MessagesTable({ messages, pagination, selectedId, onSele
     )
   }
 
+  const totalCount = pagination?.totalCount
+  const count = totalCount ?? messages.length
+
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
       <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
         <span className="text-sm font-semibold text-gray-700">
-          {pagination?.totalCount ?? messages.length} message{(pagination?.totalCount ?? messages.length) !== 1 ? 's' : ''} found
+          {count} message{count !== 1 ? 's' : ''} found
         </span>
         {pagination && (
-          <span className="text-xs text-gray-400">
-            Page {pagination.page} of {Math.ceil(pagination.totalCount / pagination.pageSize) || 1}
-          </span>
+          <span className="text-xs text-gray-400">Page {pagination.page}</span>
         )}
       </div>
 
@@ -61,40 +64,48 @@ export default function MessagesTable({ messages, pagination, selectedId, onSele
             <tr>
               <th className="px-4 py-3 text-left font-semibold">Message ID</th>
               <th className="px-4 py-3 text-left font-semibold">Recipient</th>
-              <th className="px-4 py-3 text-left font-semibold">User ID</th>
-              <th className="px-4 py-3 text-left font-semibold">Status</th>
-              <th className="px-4 py-3 text-left font-semibold">Date</th>
+              <th className="px-4 py-3 text-left font-semibold">Subject</th>
+              {messages.some(m => m.status) && (
+                <th className="px-4 py-3 text-left font-semibold">Status</th>
+              )}
+              {messages.some(m => m.lastEventAt) && (
+                <th className="px-4 py-3 text-left font-semibold">Date</th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {messages.map(msg => (
               <tr
-                key={msg.emailMessageId}
+                key={msg.id}
                 onClick={() => onSelect(msg)}
-                className={`cursor-pointer transition-colors hover:bg-blue-50 ${selectedId === msg.emailMessageId ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}
+                className={`cursor-pointer transition-colors hover:bg-blue-50 ${selectedId === msg.id ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}
               >
                 <td className="px-4 py-3 font-mono text-xs text-blue-700 max-w-[180px] truncate">
-                  {msg.emailMessageId}
+                  {msg.id}
                 </td>
-                <td className="px-4 py-3 text-gray-700 max-w-[200px] truncate">
-                  {msg.recipientAddress || '—'}
+                <td className="px-4 py-3 text-gray-700 max-w-[180px] truncate">
+                  {msg.recipient || '—'}
                 </td>
-                <td className="px-4 py-3 text-gray-500 text-xs max-w-[120px] truncate">
-                  {msg.externalUserId || '—'}
+                <td className="px-4 py-3 text-gray-600 text-xs max-w-[220px] truncate">
+                  {msg.subject || '—'}
                 </td>
-                <td className="px-4 py-3">
-                  <StatusBadge status={msg.status || msg.lastEventType} />
-                </td>
-                <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
-                  {formatDate(msg.statusDateTime)}
-                </td>
+                {messages.some(m => m.status) && (
+                  <td className="px-4 py-3">
+                    <StatusBadge status={msg.status} />
+                  </td>
+                )}
+                {messages.some(m => m.lastEventAt) && (
+                  <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
+                    {formatDate(msg.lastEventAt)}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      {pagination && (pagination.page > 1 || pagination.hasNext) && (
+      {pagination && (pagination.page > 1 || pagination.hasNextPage) && (
         <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-between">
           <button
             onClick={() => onPageChange(pagination.page - 1)}
@@ -105,7 +116,7 @@ export default function MessagesTable({ messages, pagination, selectedId, onSele
           </button>
           <button
             onClick={() => onPageChange(pagination.page + 1)}
-            disabled={!pagination.hasNext}
+            disabled={!pagination.hasNextPage}
             className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 disabled:text-gray-300 disabled:cursor-not-allowed transition-colors"
           >
             Next <ChevronRight size={16} />

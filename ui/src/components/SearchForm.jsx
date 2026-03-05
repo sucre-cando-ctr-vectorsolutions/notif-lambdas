@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Search, ChevronDown, ChevronUp } from 'lucide-react'
 
 const KNOWN_TENANTS = [
+  { value: 'tenant-seed',  label: 'Tenant Seed (tenant-seed)' },
   { value: 'acme-corp',    label: 'Acme Corp (acme-corp)' },
   { value: 'beta-tenant',  label: 'Beta Tenant (beta-tenant)' },
   { value: 'test-org',     label: 'Test Org (test-org)' },
@@ -36,10 +37,11 @@ const PAGE_SIZES = [10, 20, 50, 100]
 
 export default function SearchForm({ onSearch, loading }) {
   const now = new Date()
-  const [tenantSelect, setTenantSelect] = useState('acme-corp')
+  const [tenantSelect, setTenantSelect] = useState('tenant-seed')
   const [customTenant, setCustomTenant] = useState('')
   const [year, setYear]   = useState(CURRENT_YEAR)
   const [month, setMonth] = useState(now.getMonth() + 1)
+  const [applicationId, setApplicationId] = useState('00000000-0000-0000-0000-000000000000')
   const [recipients, setRecipients] = useState('')
   const [sender, setSender] = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -47,6 +49,7 @@ export default function SearchForm({ onSearch, loading }) {
   const [statuses, setStatuses] = useState([])
   const [pageSize, setPageSize] = useState(20)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [dateError, setDateError] = useState('')
 
   const externalTenantId = tenantSelect === '__custom__' ? customTenant : tenantSelect
 
@@ -57,14 +60,43 @@ export default function SearchForm({ onSearch, loading }) {
   function handleSubmit(e) {
     e.preventDefault()
     if (!externalTenantId.trim()) return
+
+    // Validate date range falls within the selected year/month partition
+    if (dateFrom || dateTo) {
+      const partitionStart = new Date(year, month - 1, 1)
+      const partitionEnd   = new Date(year, month, 1)
+
+      if (dateFrom && dateTo) {
+        const from = new Date(dateFrom)
+        const to   = new Date(dateTo)
+        if (from >= to) {
+          setDateError('"Date from" must be before "Date to".')
+          return
+        }
+        if (from < partitionStart || from >= partitionEnd) {
+          setDateError(`"Date from" must be within ${MONTHS[month - 1].label} ${year}.`)
+          return
+        }
+        if (to <= partitionStart || to > partitionEnd) {
+          setDateError(`"Date to" must be within ${MONTHS[month - 1].label} ${year}.`)
+          return
+        }
+      } else {
+        setDateError('Both "Date from" and "Date to" are required when filtering by date range.')
+        return
+      }
+    }
+
+    setDateError('')
     onSearch({
       externalTenantId: externalTenantId.trim(),
+      applicationId: applicationId.trim() || null,
       year,
       month,
       recipients: recipients || null,
       sender: sender || null,
-      dateFrom: dateFrom || null,
-      dateTo: dateTo || null,
+      dateFrom: dateFrom ? new Date(dateFrom).toISOString() : null,
+      dateTo:   dateTo   ? new Date(dateTo).toISOString()   : null,
       statuses: statuses.length > 0 ? statuses : null,
       pageSize,
       page: 1,
@@ -101,6 +133,18 @@ export default function SearchForm({ onSearch, loading }) {
             required
           />
         )}
+      </div>
+
+      {/* Application ID */}
+      <div>
+        <label className={labelClass}>Application ID</label>
+        <input
+          type="text"
+          placeholder="e.g. app-001"
+          value={applicationId}
+          onChange={e => setApplicationId(e.target.value)}
+          className={inputClass}
+        />
       </div>
 
       {/* Year + Month */}
@@ -163,7 +207,7 @@ export default function SearchForm({ onSearch, loading }) {
               <input
                 type="datetime-local"
                 value={dateFrom}
-                onChange={e => setDateFrom(e.target.value ? new Date(e.target.value).toISOString() : '')}
+                onChange={e => { setDateFrom(e.target.value); setDateError('') }}
                 className={inputClass}
               />
             </div>
@@ -172,10 +216,16 @@ export default function SearchForm({ onSearch, loading }) {
               <input
                 type="datetime-local"
                 value={dateTo}
-                onChange={e => setDateTo(e.target.value ? new Date(e.target.value).toISOString() : '')}
+                onChange={e => { setDateTo(e.target.value); setDateError('') }}
                 className={inputClass}
               />
             </div>
+            {dateError && (
+              <div className="col-span-2 flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg px-3 py-2">
+                <span className="mt-0.5">⚠</span>
+                <span>{dateError}</span>
+              </div>
+            )}
           </div>
 
           {/* Status filter */}

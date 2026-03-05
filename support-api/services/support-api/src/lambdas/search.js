@@ -67,13 +67,13 @@ async function handler(event, context) {
       SEARCH_EMAIL_MESSAGES,
       {
         input: {
-          applicationId:    APPLICATION_ID,
+          applicationId:    params.applicationId || APPLICATION_ID || null,
           externalTenantId: params.externalTenantId,
           year:             params.year,
           month:            params.month,
           dateFrom:         params.dateFrom,
           dateTo:           params.dateTo,
-          recipients:       params.recipients, // always a non-empty array (validated)
+          recipients:       params.recipients ?? [], // GraphQL field is non-nullable; pass [] when no filter
           statuses:         params.statuses,
           sender:           params.sender,
           page:             params.page,

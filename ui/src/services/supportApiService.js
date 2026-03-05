@@ -1,8 +1,9 @@
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
-async function searchMessages({ externalTenantId, year, month, recipients, dateFrom, dateTo, statuses, sender, page, pageSize }) {
+async function searchMessages({ externalTenantId, applicationId, year, month, recipients, dateFrom, dateTo, statuses, sender, page, pageSize }) {
   const params = new URLSearchParams()
   params.set('externalTenantId', externalTenantId)
+  if (applicationId) params.set('applicationId', applicationId)
   params.set('year', String(year))
   params.set('month', String(month))
   if (recipients && recipients.trim()) params.set('recipients', recipients.trim())

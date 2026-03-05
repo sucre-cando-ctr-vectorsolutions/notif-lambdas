@@ -78,6 +78,7 @@ function validateSearchInput(params) {
 
   return {
     externalTenantId: String(params.externalTenantId),
+    applicationId: params.applicationId ? String(params.applicationId) : null,
     year,
     month,
     recipients,

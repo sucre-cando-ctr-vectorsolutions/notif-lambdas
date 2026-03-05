@@ -39,7 +39,6 @@ function EventNode({ item, isLast }) {
 
   return (
     <div className="flex gap-3">
-      {/* Connector */}
       <div className="flex flex-col items-center">
         <div className={`flex items-center justify-center w-8 h-8 rounded-full ring-2 ${cfg.ring} ${cfg.bg} flex-shrink-0`}>
           <Icon size={16} className={cfg.color} />
@@ -47,13 +46,11 @@ function EventNode({ item, isLast }) {
         {!isLast && <div className="w-px flex-1 bg-gray-200 mt-1" />}
       </div>
 
-      {/* Content */}
-      <div className={`pb-4 flex-1 ${isLast ? '' : ''}`}>
+      <div className="pb-4 flex-1">
         <div className="flex items-start justify-between gap-2">
           <span className="font-semibold text-sm text-gray-800">{eventType}</span>
           <span className="text-xs text-gray-400 whitespace-nowrap">{formatDate(item.event?.eventTime)}</span>
         </div>
-
         {item.event?.bounceType && (
           <p className="text-xs text-gray-600 mt-0.5">
             Bounce type: <span className="font-medium">{item.event.bounceType}</span>
@@ -66,9 +63,20 @@ function EventNode({ item, isLast }) {
           </p>
         )}
         {item.event?.applicationId && (
-          <p className="text-xs text-gray-400 mt-0.5">App: {item.event.applicationId}</p>
+          <p className="text-xs text-gray-400 mt-0.5">App ID: {item.event.applicationId}</p>
         )}
       </div>
+    </div>
+  )
+}
+
+function DetailRow({ label, value, mono }) {
+  return (
+    <div>
+      <span className="text-xs text-gray-400 block">{label}</span>
+      <span className={`text-xs text-gray-800 break-all ${mono ? 'font-mono' : 'font-medium'}`}>
+        {value || '—'}
+      </span>
     </div>
   )
 }
@@ -76,12 +84,13 @@ function EventNode({ item, isLast }) {
 export default function TimelinePanel({ data, loading, error, onClose }) {
   if (!data && !loading && !error) return null
 
+  // API returns top-level key "message" (not "emailMessage")
+  const msg = data?.message
   const classification = data?.overallClassification
   const causeStyle = CAUSE_COLORS[classification?.terminalCause] || 'bg-gray-100 text-gray-800 border-gray-200'
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50">
         <h3 className="font-semibold text-gray-800 text-sm">Message Timeline</h3>
         <button onClick={onClose} className="text-gray-400 hover:text-gray-700 transition-colors rounded-lg p-1 hover:bg-gray-100">
@@ -107,17 +116,19 @@ export default function TimelinePanel({ data, loading, error, onClose }) {
 
       {data && !loading && (
         <div className="p-5 space-y-5 timeline-scroll overflow-y-auto max-h-[70vh]">
-          {/* Message details */}
-          <div className="bg-gray-50 rounded-lg p-4 space-y-1.5 text-sm">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-              <DetailRow label="Message ID" value={data.emailMessage?.emailMessageId} mono />
-              <DetailRow label="Tenant"     value={data.emailMessage?.externalTenantId} />
-              <DetailRow label="Recipient"  value={data.emailMessage?.recipientAddress} />
-              <DetailRow label="User ID"    value={data.emailMessage?.externalUserId} />
-              <DetailRow label="Sender"     value={data.emailMessage?.senderAddress} />
-              <DetailRow label="Subject"    value={data.emailMessage?.subject} />
+          {/* Message details — API uses "recipient" not "recipientAddress" */}
+          {msg && (
+            <div className="bg-gray-50 rounded-lg p-4 space-y-1.5 text-sm">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                <DetailRow label="Message ID"  value={msg.emailMessageId} mono />
+                <DetailRow label="Tenant"      value={msg.externalTenantId} />
+                <DetailRow label="Recipient"   value={msg.recipient} />
+                <DetailRow label="User ID"     value={msg.externalUserId} />
+                <DetailRow label="Subject"     value={msg.subject} />
+                <DetailRow label="App ID"      value={msg.applicationId} />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Overall classification */}
           {classification && (
@@ -140,17 +151,13 @@ export default function TimelinePanel({ data, loading, error, onClose }) {
                 <div className="pt-1">
                   <p className="text-xs font-semibold mb-1 opacity-75">Recommended next steps:</p>
                   <ul className="text-xs space-y-0.5 list-disc list-inside opacity-90">
-                    {classification.nextSteps.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
+                    {classification.nextSteps.map((step, i) => <li key={i}>{step}</li>)}
                   </ul>
                 </div>
               )}
 
               {classification.classificationBasis && (
-                <p className="text-xs opacity-60 pt-1">
-                  Basis: {classification.classificationBasis}
-                </p>
+                <p className="text-xs opacity-60 pt-1">Basis: {classification.classificationBasis}</p>
               )}
             </div>
           )}
@@ -159,30 +166,17 @@ export default function TimelinePanel({ data, loading, error, onClose }) {
           {data.timeline?.length > 0 && (
             <div>
               <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Events</h4>
-              <div>
-                {data.timeline.map((item, i) => (
-                  <EventNode
-                    key={item.event?.emailDeliveryEventId || i}
-                    item={item}
-                    isLast={i === data.timeline.length - 1}
-                  />
-                ))}
-              </div>
+              {data.timeline.map((item, i) => (
+                <EventNode
+                  key={item.event?.emailDeliveryEventId || i}
+                  item={item}
+                  isLast={i === data.timeline.length - 1}
+                />
+              ))}
             </div>
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-function DetailRow({ label, value, mono }) {
-  return (
-    <div>
-      <span className="text-xs text-gray-400 block">{label}</span>
-      <span className={`text-xs text-gray-800 break-all ${mono ? 'font-mono' : 'font-medium'}`}>
-        {value || '—'}
-      </span>
     </div>
   )
 }
