@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import Header from './Header/Header'
 import SearchForm from './SearchForm'
 import MessagesTable from './MessagesTable'
@@ -12,6 +12,8 @@ export default function NotifLookup() {
   const [messages, setMessages]             = useState(null)
   const [pagination, setPagination]         = useState(null)
   const [lastParams, setLastParams]         = useState(null)
+
+  const [classifierVersion, setClassifierVersion] = useState('v2')
 
   const [selectedMessage, setSelectedMessage] = useState(null)
   const [timelineLoading, setTimelineLoading] = useState(false)
@@ -57,21 +59,18 @@ export default function NotifLookup() {
     }
   }, [lastParams])
 
-  const handleSelectMessage = useCallback(async (msg) => {
-    setSelectedMessage(msg)
+  const fetchTimeline = useCallback(async (msg, version) => {
+    if (!msg) return
     setTimelineData(null)
     setTimelineError(null)
     setTimelineLoading(true)
 
-    const year  = lastParams?.year
-    const month = lastParams?.month
-
     try {
       const result = await supportApiService.getTimeline({
         messageId: msg.id,
-        year,
-        month,
-        classifierVersion: lastParams?.classifierVersion,
+        year:  lastParams?.year,
+        month: lastParams?.month,
+        classifierVersion: version,
       })
       setTimelineData(result)
     } catch (err) {
@@ -80,6 +79,16 @@ export default function NotifLookup() {
       setTimelineLoading(false)
     }
   }, [lastParams])
+
+  const handleSelectMessage = useCallback(async (msg) => {
+    setSelectedMessage(msg)
+    fetchTimeline(msg, classifierVersion)
+  }, [fetchTimeline, classifierVersion])
+
+  useEffect(() => {
+    if (selectedMessage) fetchTimeline(selectedMessage, classifierVersion)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classifierVersion])
 
   const handleCloseTimeline = useCallback(() => {
     setSelectedMessage(null)
@@ -97,7 +106,12 @@ export default function NotifLookup() {
         <div className={`grid gap-5 ${showTimeline ? 'grid-cols-[320px_1fr_380px]' : 'grid-cols-[320px_1fr]'}`}>
           {/* Left: Search form */}
           <div className="sticky top-6 h-fit">
-            <SearchForm onSearch={handleSearch} loading={searchLoading} />
+            <SearchForm
+              onSearch={handleSearch}
+              loading={searchLoading}
+              classifierVersion={classifierVersion}
+              onVersionChange={setClassifierVersion}
+            />
           </div>
 
           {/* Center: Results */}

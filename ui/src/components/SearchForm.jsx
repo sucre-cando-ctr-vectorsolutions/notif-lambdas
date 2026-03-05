@@ -40,7 +40,7 @@ const CLASSIFIER_VERSIONS = [
   { value: 'v2', label: 'v2 — Rule-graph' },
 ]
 
-export default function SearchForm({ onSearch, loading }) {
+export default function SearchForm({ onSearch, loading, classifierVersion, onVersionChange }) {
   const now = new Date()
   const [tenantSelect, setTenantSelect] = useState('tenant-seed')
   const [customTenant, setCustomTenant] = useState('')
@@ -53,7 +53,6 @@ export default function SearchForm({ onSearch, loading }) {
   const [dateTo, setDateTo]     = useState('')
   const [statuses, setStatuses] = useState([])
   const [pageSize, setPageSize] = useState(20)
-  const [classifierVersion, setClassifierVersion] = useState('v2')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [dateError, setDateError] = useState('')
 
@@ -106,7 +105,6 @@ export default function SearchForm({ onSearch, loading }) {
       statuses: statuses.length > 0 ? statuses : null,
       pageSize,
       page: 1,
-      classifierVersion,
     })
   }
 
@@ -261,7 +259,7 @@ export default function SearchForm({ onSearch, loading }) {
                 <button
                   key={value}
                   type="button"
-                  onClick={() => setClassifierVersion(value)}
+                  onClick={() => onVersionChange(value)}
                   className={`flex-1 py-1.5 px-3 rounded-lg border text-xs font-medium transition-colors ${
                     classifierVersion === value
                       ? 'bg-blue-600 border-blue-600 text-white'
