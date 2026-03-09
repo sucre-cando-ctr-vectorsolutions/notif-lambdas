@@ -10,3 +10,5 @@ node_modules
 /.idea/vcs.xml
 /.idea/.gitignore
 /.idea/copilot.data.migration.ask.xml
+/ui/dist/
+support-api/node_modules
