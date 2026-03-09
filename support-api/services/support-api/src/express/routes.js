@@ -9,6 +9,7 @@ const { adapt }            = require('./lambdaAdapter');
 
 const searchHandler   = require('../lambdas/search');
 const timelineHandler = require('../lambdas/timeline');
+const rulesHandler    = require('../lambdas/rules');
 
 const router = Router();
 
@@ -41,6 +42,22 @@ router.get('/messages/search', authMiddleware, async (req, res, next) => {
 router.get('/messages/:messageId/timeline', authMiddleware, async (req, res, next) => {
   try {
     await adapt(timelineHandler.handler, req, res, req.params);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/rules', authMiddleware, async (req, res, next) => {
+  try {
+    await adapt(rulesHandler.handler, req, res);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/rules', authMiddleware, async (req, res, next) => {
+  try {
+    await adapt(rulesHandler.handler, req, res);
   } catch (err) {
     next(err);
   }
