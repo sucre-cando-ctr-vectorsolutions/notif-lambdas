@@ -20,7 +20,12 @@ async function handler(event, context) {
   const logger    = makeLogger(requestId);
   const start     = Date.now();
 
-  const messageId = (event.pathParameters || {}).messageId;
+  // Support both API Gateway (pathParameters) and Lambda URL (rawPath)
+  let messageId = (event.pathParameters || {}).messageId;
+  if (!messageId && event.rawPath) {
+    const match = event.rawPath.match(/^\/messages\/([^/]+)\/timeline$/);
+    if (match) messageId = match[1];
+  }
   const qs        = event.queryStringParameters || {};
   const { year, month, taxonomyVersion, debug } = qs;
 

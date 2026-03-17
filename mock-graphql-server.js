@@ -207,7 +207,7 @@ const schema = buildSchema(`
 
   type Query {
     searchEmailMessages(input: SearchEmailMessagesInput!): SearchEmailMessagesResult!
-    emailMessageTimeline(input: EmailMessageTimelineInput!): EmailMessageTimeline!
+    emailMessageTimeline(input: EmailMessageTimelineInput!): EmailMessageTimelineResult!
   }
 `);
 

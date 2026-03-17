@@ -9,9 +9,8 @@
     "mock": "node mock-graphql-server.js"
   },
   "dependencies": {
-    "dotenv": "^17.2.3"
-  },
-  "devDependencies": {
+    "dotenv": "^17.2.3",
     "graphql": "^16.10.0"
-  }
+  },
+  "devDependencies": {}
 }

@@ -5,17 +5,19 @@ const path = require('path');
 const { makeLogger }   = require('support-common/src/util/logger');
 const { getRequestId } = require('support-common/src/util/requestId');
 
-const DEFAULT_RULES_PATH = path.join(
-  __dirname,
-  '../../../../packages/support-common/taxonomy/v2/rules.json'
-);
+// In Lambda bundle: src/lambdas/rules.js → node_modules/support-common/taxonomy/v2/rules.json
+// Locally via workspace: src/lambdas/rules.js → ../../../../packages/support-common/taxonomy/v2/rules.json
+const DEFAULT_RULES_PATH = process.env.AWS_LAMBDA_FUNCTION_NAME
+  ? path.join(__dirname, '../../node_modules/support-common/taxonomy/v2/rules.json')
+  : path.join(__dirname, '../../../../packages/support-common/taxonomy/v2/rules.json');
 
 const RULES_PATH = process.env.RULES_PATH || DEFAULT_RULES_PATH;
 
 async function handler(event, context) {
   const requestId = getRequestId(context, event.headers || {});
   const logger    = makeLogger(requestId);
-  const method    = event.httpMethod;
+  // Support both API Gateway (httpMethod) and Lambda URL (requestContext.http.method)
+  const method    = event.httpMethod || (event.requestContext?.http?.method) || 'GET';
 
   if (method === 'GET') {
     try {
