@@ -19,7 +19,7 @@ export function useEditor() { return useContext(EditorContext) }
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
-function validateState(state) {
+export function validateState(state) {
   const errors = []
   const allIds = new Set(state.nodes.map(n => n.id))
 
@@ -65,7 +65,7 @@ function pushHistory(state, patch) {
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
 
-const initialState = {
+export const initialState = {
   rulesVersion:     'v2',
   entryNode:        '',
   nodes:            [],
@@ -78,7 +78,7 @@ const initialState = {
   historyIndex:     -1,
 }
 
-function editorReducer(state, action) {
+export function editorReducer(state, action) {
   switch (action.type) {
 
     case 'LOAD': {
