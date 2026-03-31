@@ -44,7 +44,7 @@
         "YAML is syntactically valid"
       ],
       "priority": 4,
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-D04",

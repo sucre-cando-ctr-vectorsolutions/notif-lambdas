@@ -188,6 +188,18 @@ Resources:
       Description:  Read and update v2 taxonomy rules for the deterministic classifier.
       Handler:      src/lambdas/rules.handler
       CodeUri:      ../
+      Environment:
+        Variables:
+          RULES_BUCKET: !Ref RulesBucket
+          RULES_KEY:    !Ref RulesKey
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+              Resource: !Sub "arn:aws:s3:::${RulesBucket}/*"
       Events:
         RulesGet:
           Type: Api
