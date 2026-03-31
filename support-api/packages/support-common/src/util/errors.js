@@ -25,9 +25,16 @@ class AuthError extends AppError {
 }
 
 class UpstreamError extends AppError {
-  constructor(message, correlationId = null) {
+  /**
+   * @param {string}  message         - Error description
+   * @param {string}  correlationId   - Request/correlation ID
+   * @param {object}  [opts]          - Additional options
+   * @param {boolean} [opts.retryable] - Whether the error is transient and retryable
+   */
+  constructor(message, correlationId = null, opts = {}) {
     super('UPSTREAM_ERROR', message, 502, correlationId ? { correlationId } : null);
     this.name = 'UpstreamError';
+    this.retryable = opts.retryable != null ? opts.retryable : false;
   }
 }
 

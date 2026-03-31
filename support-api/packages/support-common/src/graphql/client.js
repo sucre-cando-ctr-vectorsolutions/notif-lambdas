@@ -3,31 +3,24 @@
 // node-fetch v2 (CJS) routes through Node's http module, making it
 // compatible with nock for testing and usable in Node 18+ Lambda.
 const fetch = require('node-fetch');
+const http  = require('http');
+const https = require('https');
 
 const { UpstreamError } = require('../util/errors');
 const { getSecret }     = require('../util/secrets');
+const config            = require('../util/config');
 
-const GRAPHQL_SECRET_ARN   = process.env.GRAPHQL_SECRET_ARN        || '';
-const GRAPHQL_ENDPOINT     = process.env.GRAPHQL_ENDPOINT          || 'http://localhost:4000/graphql';
-const VTP_PRINCIPAL        = process.env.VTP_PRINCIPAL             || '';
-const AUTH_HEADER_NAME     = process.env.GRAPHQL_AUTH_HEADER_NAME  || 'x-api-key';
-const AUTH_HEADER_VALUE    = process.env.GRAPHQL_AUTH_HEADER_VALUE || '';
-
-let _extraHeaders = {};
-try {
-  if (process.env.GRAPHQL_EXTRA_HEADERS) {
-    _extraHeaders = JSON.parse(process.env.GRAPHQL_EXTRA_HEADERS);
-  }
-} catch {
-  // malformed JSON — ignore, log at first use
-}
+// Module-level keep-alive agents — reused across Lambda invocations (warm starts)
+const httpAgent  = new http.Agent({ keepAlive: true });
+const httpsAgent = new https.Agent({ keepAlive: true });
 
 // Resolved config from Secrets Manager (populated on first call)
 let _resolvedConfig = null;
 
 /**
  * Loads GraphQL config from Secrets Manager (once per cold start).
- * Falls back to environment variables when no secret ARN is configured.
+ * Falls back to centralized config values when no secret ARN is configured.
+ * Secret values take precedence over config when present.
  *
  * Expected secret JSON shape:
  *   { "graphqlEndpoint": "https://...", "vtpPrincipal": "..." }
@@ -35,11 +28,11 @@ let _resolvedConfig = null;
 async function _resolveConfig() {
   if (_resolvedConfig) return _resolvedConfig;
 
-  const secret = await getSecret(GRAPHQL_SECRET_ARN);
+  const secret = await getSecret(config.graphql.secretArn);
 
   _resolvedConfig = {
-    endpoint:     (secret && secret.graphqlEndpoint) || GRAPHQL_ENDPOINT,
-    vtpPrincipal: (secret && secret.vtpPrincipal)    || VTP_PRINCIPAL,
+    endpoint:     (secret && secret.graphqlEndpoint) || config.graphql.endpoint,
+    vtpPrincipal: (secret && secret.vtpPrincipal)    || config.graphql.vtpPrincipal,
   };
 
   return _resolvedConfig;
@@ -56,49 +49,76 @@ async function _resolveConfig() {
 async function executeQuery(query, variables, opts = {}) {
   const { logger, requestId } = opts;
 
-  const config = await _resolveConfig();
+  const resolved = await _resolveConfig();
 
   const headers = {
     'content-type':    'application/json',
     'x-request-id':    requestId || '',
-    'x-vtp-principal': config.vtpPrincipal,
-    [AUTH_HEADER_NAME]: AUTH_HEADER_VALUE,
-    ..._extraHeaders,
+    'x-vtp-principal': resolved.vtpPrincipal,
+    [config.graphql.authHeaderName]: config.graphql.authHeaderValue,
+    ...config.graphql.extraHeaders,
   };
+
+  // Select keep-alive agent based on endpoint protocol
+  const agent = resolved.endpoint.startsWith('https') ? httpsAgent : httpAgent;
+
+  // Set up AbortController for request timeout
+  const timeoutMs = config.graphql.timeoutMs;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   const start = Date.now();
   let resp;
   try {
-    resp = await fetch(config.endpoint, {
+    resp = await fetch(resolved.endpoint, {
       method:  'POST',
       headers,
       body:    JSON.stringify({ query, variables }),
+      signal:  controller.signal,
+      agent,
     });
   } catch (e) {
-    throw new UpstreamError(`GraphQL network error: ${e.message}`, requestId);
+    clearTimeout(timer);
+    if (e.name === 'AbortError') {
+      const err = new UpstreamError(`GraphQL timeout after ${timeoutMs}ms`, requestId, { retryable: true });
+      if (logger) logger.error('graphql_error', { error: err.message, retryable: err.retryable });
+      throw err;
+    }
+    const err = new UpstreamError(`GraphQL network error: ${e.message}`, requestId, { retryable: true });
+    if (logger) logger.error('graphql_error', { error: err.message, retryable: err.retryable });
+    throw err;
   }
+  clearTimeout(timer);
 
   const gqlMs = Date.now() - start;
   if (logger) logger.info('graphql_call', { durationMs: gqlMs, status: resp.status });
 
   if (!resp.ok) {
     const text = await resp.text().catch(() => '');
-    throw new UpstreamError(
+    const retryable = resp.status >= 500;
+    const err = new UpstreamError(
       `GraphQL HTTP ${resp.status}: ${text.slice(0, 200)}`,
       requestId,
+      { retryable },
     );
+    if (logger) logger.error('graphql_error', { error: err.message, retryable: err.retryable, status: resp.status });
+    throw err;
   }
 
   let json;
   try {
     json = await resp.json();
   } catch (e) {
-    throw new UpstreamError(`GraphQL non-JSON response: ${e.message}`, requestId);
+    const err = new UpstreamError(`GraphQL non-JSON response: ${e.message}`, requestId, { retryable: true });
+    if (logger) logger.error('graphql_error', { error: err.message, retryable: err.retryable });
+    throw err;
   }
 
   if (json.errors && json.errors.length > 0) {
     const msg = json.errors.map(e => e.message).join('; ');
-    throw new UpstreamError(`GraphQL errors: ${msg}`, requestId);
+    const err = new UpstreamError(`GraphQL errors: ${msg}`, requestId, { retryable: false });
+    if (logger) logger.error('graphql_error', { error: err.message, retryable: err.retryable });
+    throw err;
   }
 
   return { data: json.data, gqlMs };
