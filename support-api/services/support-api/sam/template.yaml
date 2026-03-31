@@ -180,6 +180,28 @@ Resources:
             Path:      /messages/{messageId}/timeline
             Method:    GET
 
+  # GET /rules + PUT /rules
+  RulesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: support-api-rules
+      Description:  Read and update v2 taxonomy rules for the deterministic classifier.
+      Handler:      src/lambdas/rules.handler
+      CodeUri:      ../
+      Events:
+        RulesGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SupportApi
+            Path:      /rules
+            Method:    GET
+        RulesPut:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SupportApi
+            Path:      /rules
+            Method:    PUT
+
 # ── Outputs ────────────────────────────────────────────────────────────────────
 Outputs:
   ApiBaseUrl:
@@ -210,3 +232,6 @@ Outputs:
 
   TimelineFunctionArn:
     Value: !GetAtt TimelineFunction.Arn
+
+  RulesFunctionArn:
+    Value: !GetAtt RulesFunction.Arn

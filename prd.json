@@ -86,7 +86,7 @@
         "YAML is syntactically valid"
       ],
       "priority": 1,
-      "passes": false
+      "passes": true
     }
   ]
 }
