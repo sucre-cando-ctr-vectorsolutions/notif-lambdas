@@ -24,7 +24,7 @@
         "Tests pass in development and test modes"
       ],
       "priority": 2,
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-E03",

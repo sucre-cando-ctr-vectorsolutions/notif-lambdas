@@ -112,4 +112,35 @@ describe('config module', () => {
       loadConfig({ NODE_ENV: 'test', AUTH_MODE: 'none' });
     }).not.toThrow();
   });
+
+  // ── Additional coverage ────────────────────────────────────────────────────
+
+  test('graphql.timeoutMs is coerced from GRAPHQL_TIMEOUT_MS', () => {
+    const config = loadConfig({ NODE_ENV: 'test', AUTH_MODE: 'none', GRAPHQL_TIMEOUT_MS: '5000' });
+    expect(config.graphql.timeoutMs).toBe(5000);
+    expect(typeof config.graphql.timeoutMs).toBe('number');
+  });
+
+  test('app section includes rulesBucket and rulesKey', () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      AUTH_MODE: 'none',
+      RULES_BUCKET: 'my-bucket',
+      RULES_KEY: 'v2/custom-rules.json',
+    });
+    expect(config.app.rulesBucket).toBe('my-bucket');
+    expect(config.app.rulesKey).toBe('v2/custom-rules.json');
+  });
+
+  test('app.taxonomyVersion defaults to v1', () => {
+    delete process.env.TAXONOMY_VERSION;
+    const config = loadConfig({ NODE_ENV: 'test', AUTH_MODE: 'none' });
+    expect(config.app.taxonomyVersion).toBe('v1');
+  });
+
+  test('config sections are frozen (not deeply mutable)', () => {
+    const config = loadConfig({ NODE_ENV: 'test', AUTH_MODE: 'none' });
+    expect(() => { config.graphql = {}; }).toThrow();
+    expect(() => { config.newProp = 'x'; }).toThrow();
+  });
 });
