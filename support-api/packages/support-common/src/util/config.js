@@ -70,6 +70,7 @@ function buildConfig() {
       taxonomyVersion: _env('TAXONOMY_VERSION', 'v1'),
       rulesBucket:     _env('RULES_BUCKET'),
       rulesKey:        _env('RULES_KEY'),
+      rulesPath:       _env('RULES_PATH'),
     },
     server: {
       port:        _int('PORT', 3000),

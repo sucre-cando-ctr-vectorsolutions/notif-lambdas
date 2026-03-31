@@ -8,6 +8,7 @@ const { validateTimelineInput }  = require('support-common/src/guardrails/valida
 const { executeQuery }           = require('support-common/src/graphql/client');
 const { EMAIL_MESSAGE_TIMELINE } = require('support-common/src/graphql/queries');
 const { classify }               = require('support-common/src/classifier');
+const config                     = require('support-common/src/util/config'); // eslint-disable-line no-unused-vars
 
 /**
  * Lambda handler for GET /messages/:messageId/timeline

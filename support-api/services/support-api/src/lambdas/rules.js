@@ -4,13 +4,14 @@ const fs   = require('fs');
 const path = require('path');
 const { makeLogger }   = require('support-common/src/util/logger');
 const { getRequestId } = require('support-common/src/util/requestId');
+const config           = require('support-common/src/util/config');
 
 const DEFAULT_RULES_PATH = path.join(
   __dirname,
   '../../../../packages/support-common/taxonomy/v2/rules.json'
 );
 
-const RULES_PATH = process.env.RULES_PATH || DEFAULT_RULES_PATH;
+const RULES_PATH = config.app.rulesPath || DEFAULT_RULES_PATH;
 
 async function handler(event, context) {
   const requestId = getRequestId(context, event.headers || {});
