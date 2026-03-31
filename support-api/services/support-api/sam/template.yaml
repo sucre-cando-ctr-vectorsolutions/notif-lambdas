@@ -72,6 +72,7 @@ Globals:
     Runtime: nodejs20.x
     MemorySize: 512
     Timeout: 30
+    Tracing: Active
     Architectures:
       - x86_64
     Layers:
@@ -96,6 +97,11 @@ Globals:
             Action:
               - secretsmanager:GetSecretValue
             Resource: !Ref GraphqlSecretArn
+          - Effect: Allow
+            Action:
+              - xray:PutTraceSegments
+              - xray:PutTelemetryRecords
+            Resource: '*'
 
 # ── Resources ──────────────────────────────────────────────────────────────────
 Resources:
@@ -235,6 +241,37 @@ Resources:
             Method:    GET
             Auth:
               Authorizer: NONE
+
+  # ── CloudWatch Log Groups (14-day retention) ──────────────────────────────────
+  AuthorizerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AuthorizerFunction}"
+      RetentionInDays: 14
+
+  SearchLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${SearchFunction}"
+      RetentionInDays: 14
+
+  TimelineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${TimelineFunction}"
+      RetentionInDays: 14
+
+  RulesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${RulesFunction}"
+      RetentionInDays: 14
+
+  HealthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${HealthFunction}"
+      RetentionInDays: 14
 
 # ── Outputs ────────────────────────────────────────────────────────────────────
 Outputs:
