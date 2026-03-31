@@ -1,5 +1,7 @@
 'use strict';
 
+const { SECURITY_HEADERS } = require('support-common/src/util/securityHeaders');
+
 /**
  * Adapts an Express req/res pair to/from the AWS API Gateway proxy event format,
  * allowing the same Lambda handlers to be called from Express in local dev.
@@ -61,6 +63,12 @@ async function adapt(handler, req, res, pathParameters) {
   const body       = typeof result.body === 'string'
     ? JSON.parse(result.body)
     : (result.body || {});
+
+  // Apply security headers from the Lambda response (if any) to Express
+  const lambdaHeaders = { ...SECURITY_HEADERS, ...(result.headers || {}) };
+  for (const [key, value] of Object.entries(lambdaHeaders)) {
+    res.setHeader(key, value);
+  }
 
   res.status(statusCode).json(body);
 }
