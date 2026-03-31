@@ -46,6 +46,26 @@ Parameters:
     Type: Number
     Default: 100
 
+  CorsAllowOrigin:
+    Type: String
+    Default: '*'
+    Description: Allowed origin for CORS (e.g. https://support.example.com)
+
+  RulesBucket:
+    Type: String
+    Default: ''
+    Description: S3 bucket name for rules storage (leave empty for local filesystem fallback)
+
+  RulesKey:
+    Type: String
+    Default: 'v2/rules.json'
+    Description: S3 object key for the rules JSON file
+
+  GraphqlTimeoutMs:
+    Type: Number
+    Default: 10000
+    Description: Timeout in milliseconds for GraphQL fetch requests
+
 # ── Globals ────────────────────────────────────────────────────────────────────
 Globals:
   Function:
@@ -68,6 +88,7 @@ Globals:
         APPLICATION_ID:            !Ref ApplicationId
         MAX_RECIPIENTS:            !Sub "${MaxRecipients}"
         MAX_PAGE_SIZE:             !Sub "${MaxPageSize}"
+        GRAPHQL_TIMEOUT_MS:        !Sub "${GraphqlTimeoutMs}"
     Policies:
       - Version: '2012-10-17'
         Statement:
@@ -172,6 +193,10 @@ Outputs:
   TimelineEndpoint:
     Description: GET /messages/{messageId}/timeline endpoint
     Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/messages/{messageId}/timeline"
+
+  RulesEndpoint:
+    Description: GET/PUT /rules endpoint
+    Value: !Sub "https://${SupportApi}.execute-api.${AWS::Region}.amazonaws.com/v1/rules"
 
   SupportCommonLayerArn:
     Description: ARN of the support-common Lambda Layer

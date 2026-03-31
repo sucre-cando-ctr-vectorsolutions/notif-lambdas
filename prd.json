@@ -1,71 +1,92 @@
 {
   "project": "notif-lambdas",
-  "branchName": "phase-c-handlers",
-  "description": "Handler Refactoring — shared auth extraction, S3 rules storage, DRY error handling, updated exports",
+  "branchName": "phase-d-sam",
+  "description": "SAM Template & Deployment Config — RulesFunction, HealthFunction, CORS, S3 rules, X-Ray, CloudWatch, new parameters",
   "userStories": [
     {
-      "id": "US-C01",
-      "title": "Extract shared auth extraction utility",
-      "description": "As a developer, I need a shared utility to extract token payload from Lambda events so that the duplicated auth extraction code in search.js and timeline.js is consolidated into one place.",
+      "id": "US-D01",
+      "title": "Add RulesFunction to SAM template",
+      "description": "Add a new Lambda function resource for the rules handler with GET /rules and PUT /rules API events.",
       "acceptanceCriteria": [
-        "File created at packages/support-common/src/auth/extractAuth.js",
-        "Exports async function extractTokenPayload(event) that handles both authorizer context and direct JWT verification",
-        "Handles: event.requestContext.authorizer.tokenPayload (string or object) and falls back to verifyToken(event.headers.authorization)",
-        "search.js and timeline.js import and use extractTokenPayload instead of inline auth extraction",
-        "Duplicated ~15-line auth blocks removed from both handlers",
-        "All existing tests still pass (npm test in support-api/)"
-      ],
-      "priority": 1,
-      "passes": true,
-      "notes": "All 15 passing API tests remain passing. Pre-existing v2 evaluator test failure unrelated."
-    },
-    {
-      "id": "US-C02",
-      "title": "Refactor rules handler for S3 persistence",
-      "description": "As a developer, I need the rules handler to use S3 for persistence instead of the local filesystem so that it works in Lambda's read-only environment.",
-      "acceptanceCriteria": [
-        "File created at packages/support-common/src/util/rulesStore.js",
-        "Exports getRules() and putRules(rules) functions",
-        "getRules(): reads from S3 (RULES_BUCKET/RULES_KEY), parses JSON, caches in memory; falls back to filesystem read when RULES_BUCKET is not set (local dev)",
-        "putRules(rules): validates rules structure, writes to S3; falls back to filesystem write when RULES_BUCKET is not set",
-        "In-memory cache is cleared on successful putRules() so next getRules() fetches fresh",
-        "@aws-sdk/client-s3 added to support-common package.json dependencies",
-        "rules.js handler updated to use rulesStore instead of direct fs.readFileSync/writeFileSync",
-        "Local dev (no RULES_BUCKET) still works with filesystem read/write",
-        "All existing tests still pass"
+        "RulesFunction resource added as AWS::Serverless::Function",
+        "Handler: src/lambdas/rules.handler",
+        "Two API events: GET /rules and PUT /rules",
+        "Same CodeUri (../), same layer, env vars, policies as other functions",
+        "YAML is syntactically valid"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "S3 client initialized lazily. Filesystem fallback when RULES_BUCKET not set."
+      "passes": false
     },
     {
-      "id": "US-C03",
-      "title": "DRY up handler error response pattern",
-      "description": "As a developer, I need a helper function that converts errors to Lambda response format so that the repeated try/catch → toErrorResponse → JSON.stringify pattern is consolidated.",
+      "id": "US-D02",
+      "title": "Add HealthFunction to SAM template",
+      "description": "Add a minimal Lambda function for the health check endpoint.",
       "acceptanceCriteria": [
-        "Helper function added (either in errors.js or a new file): errorResponse(requestId, err) returns { statusCode, body: JSON.stringify(errBody) }",
-        "search.js, timeline.js, and rules.js use the helper instead of inline toErrorResponse + JSON.stringify",
-        "Reduces repeated code in each catch block to a single function call",
-        "All existing tests still pass"
+        "HealthFunction resource added as AWS::Serverless::Function",
+        "Handler: src/lambdas/health.handler",
+        "API event: GET /health with Auth override: NONE",
+        "MemorySize: 128, Timeout: 5",
+        "Does NOT need the SupportCommonLayer",
+        "Does NOT need Secrets Manager policy",
+        "YAML is syntactically valid"
       ],
       "priority": 3,
-      "passes": true,
-      "notes": "errorResponse() added to errors.js. All three handlers updated."
+      "passes": false
     },
     {
-      "id": "US-C04",
-      "title": "Update support-common index.js exports",
-      "description": "As a developer, I need the support-common index.js to export the new modules so that consuming code can import them cleanly.",
+      "id": "US-D03",
+      "title": "Update CORS configuration",
+      "description": "Update the SupportApi CORS settings to allow PUT method and reference the CorsAllowOrigin parameter.",
       "acceptanceCriteria": [
-        "packages/support-common/src/index.js exports extractTokenPayload from auth/extractAuth",
-        "packages/support-common/src/index.js exports rulesStore from util/rulesStore",
-        "packages/support-common/src/index.js exports config from util/config (if config.js exists from Phase A)",
-        "All existing exports remain unchanged",
-        "All existing tests still pass"
+        "AllowMethods updated to include PUT: GET,PUT,OPTIONS",
+        "AllowOrigin references CorsAllowOrigin parameter via !Sub",
+        "AllowHeaders includes Content-Type, Authorization, X-Request-Id",
+        "YAML is syntactically valid"
       ],
       "priority": 4,
-      "passes": true,
-      "notes": "All three new exports added: extractTokenPayload, rulesStore, config."
+      "passes": false
+    },
+    {
+      "id": "US-D04",
+      "title": "Add S3 rules bucket parameters and IAM",
+      "description": "Add RulesBucket and RulesKey parameters, env vars, and S3 IAM policy to RulesFunction.",
+      "acceptanceCriteria": [
+        "RulesBucket and RulesKey parameters added",
+        "RULES_BUCKET and RULES_KEY env vars added to RulesFunction only",
+        "s3:GetObject and s3:PutObject policy added to RulesFunction",
+        "YAML is syntactically valid"
+      ],
+      "priority": 5,
+      "passes": false
+    },
+    {
+      "id": "US-D05",
+      "title": "Add X-Ray tracing and CloudWatch config",
+      "description": "Enable X-Ray tracing globally, add X-Ray IAM policies, and create explicit CloudWatch log groups with retention.",
+      "acceptanceCriteria": [
+        "Tracing: Active added to Globals.Function",
+        "xray:PutTraceSegments and xray:PutTelemetryRecords added to global policies",
+        "Explicit AWS::Logs::LogGroup resources for each function with RetentionInDays: 14",
+        "YAML is syntactically valid"
+      ],
+      "priority": 6,
+      "passes": false
+    },
+    {
+      "id": "US-D06",
+      "title": "Add new SAM parameters and outputs",
+      "description": "Add CorsAllowOrigin, RulesBucket, RulesKey, GraphqlTimeoutMs parameters and GRAPHQL_TIMEOUT_MS global env var. Add RulesEndpoint output.",
+      "acceptanceCriteria": [
+        "CorsAllowOrigin parameter (String, default '*')",
+        "RulesBucket parameter (String, default '')",
+        "RulesKey parameter (String, default 'v2/rules.json')",
+        "GraphqlTimeoutMs parameter (Number, default 10000)",
+        "GRAPHQL_TIMEOUT_MS added to Globals env vars",
+        "RulesEndpoint added to Outputs",
+        "YAML is syntactically valid"
+      ],
+      "priority": 1,
+      "passes": false
     }
   ]
 }
