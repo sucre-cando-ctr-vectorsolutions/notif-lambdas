@@ -202,6 +202,28 @@ Resources:
             Path:      /rules
             Method:    PUT
 
+  # GET /health — no auth, no layer, minimal resources
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: support-api-health
+      Description:  Health check endpoint — returns service status (no auth required).
+      Handler:      src/lambdas/health.handler
+      CodeUri:      ../
+      MemorySize:   128
+      Timeout:      5
+      Layers: []
+      Policies: []
+      Events:
+        HealthGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SupportApi
+            Path:      /health
+            Method:    GET
+            Auth:
+              Authorizer: NONE
+
 # ── Outputs ────────────────────────────────────────────────────────────────────
 Outputs:
   ApiBaseUrl:
@@ -235,3 +257,6 @@ Outputs:
 
   RulesFunctionArn:
     Value: !GetAtt RulesFunction.Arn
+
+  HealthFunctionArn:
+    Value: !GetAtt HealthFunction.Arn
