@@ -139,9 +139,9 @@ Resources:
               Header: Authorization
             AuthorizerResultTtlInSeconds: 300
       Cors:
-        AllowMethods: "'GET,OPTIONS'"
+        AllowMethods: "'GET,PUT,OPTIONS'"
         AllowHeaders: "'Content-Type,Authorization,X-Request-Id'"
-        AllowOrigin:  "'*'"
+        AllowOrigin:  !Sub "'${CorsAllowOrigin}'"
       MethodSettings:
         - ResourcePath: "/*"
           HttpMethod:   "*"
