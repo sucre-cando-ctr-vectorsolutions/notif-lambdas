@@ -1,92 +1,78 @@
 {
   "project": "notif-lambdas",
-  "branchName": "phase-d-sam",
-  "description": "SAM Template & Deployment Config — RulesFunction, HealthFunction, CORS, S3 rules, X-Ray, CloudWatch, new parameters",
+  "branchName": "phase-e-testing",
+  "description": "Unit Testing Coverage — Verify existing tests pass, add config, health, GraphQL timeout, and rulesStore tests",
   "userStories": [
     {
-      "id": "US-D01",
-      "title": "Add RulesFunction to SAM template",
-      "description": "Add a new Lambda function resource for the rules handler with GET /rules and PUT /rules API events.",
+      "id": "US-E01",
+      "title": "Verify existing API integration tests pass",
+      "description": "Ensure the 15 existing passing tests in api.spec.js still pass after refactored handlers. The pre-existing v2 test failure (line ~302) is NOT a regression.",
       "acceptanceCriteria": [
-        "RulesFunction resource added as AWS::Serverless::Function",
-        "Handler: src/lambdas/rules.handler",
-        "Two API events: GET /rules and PUT /rules",
-        "Same CodeUri (../), same layer, env vars, policies as other functions",
-        "YAML is syntactically valid"
-      ],
-      "priority": 2,
-      "passes": true
-    },
-    {
-      "id": "US-D02",
-      "title": "Add HealthFunction to SAM template",
-      "description": "Add a minimal Lambda function for the health check endpoint.",
-      "acceptanceCriteria": [
-        "HealthFunction resource added as AWS::Serverless::Function",
-        "Handler: src/lambdas/health.handler",
-        "API event: GET /health with Auth override: NONE",
-        "MemorySize: 128, Timeout: 5",
-        "Does NOT need the SupportCommonLayer",
-        "Does NOT need Secrets Manager policy",
-        "YAML is syntactically valid"
-      ],
-      "priority": 3,
-      "passes": true
-    },
-    {
-      "id": "US-D03",
-      "title": "Update CORS configuration",
-      "description": "Update the SupportApi CORS settings to allow PUT method and reference the CorsAllowOrigin parameter.",
-      "acceptanceCriteria": [
-        "AllowMethods updated to include PUT: GET,PUT,OPTIONS",
-        "AllowOrigin references CorsAllowOrigin parameter via !Sub",
-        "AllowHeaders includes Content-Type, Authorization, X-Request-Id",
-        "YAML is syntactically valid"
-      ],
-      "priority": 4,
-      "passes": true
-    },
-    {
-      "id": "US-D04",
-      "title": "Add S3 rules bucket parameters and IAM",
-      "description": "Add RulesBucket and RulesKey parameters, env vars, and S3 IAM policy to RulesFunction.",
-      "acceptanceCriteria": [
-        "RulesBucket and RulesKey parameters added",
-        "RULES_BUCKET and RULES_KEY env vars added to RulesFunction only",
-        "s3:GetObject and s3:PutObject policy added to RulesFunction",
-        "YAML is syntactically valid"
-      ],
-      "priority": 5,
-      "passes": true
-    },
-    {
-      "id": "US-D05",
-      "title": "Add X-Ray tracing and CloudWatch config",
-      "description": "Enable X-Ray tracing globally, add X-Ray IAM policies, and create explicit CloudWatch log groups with retention.",
-      "acceptanceCriteria": [
-        "Tracing: Active added to Globals.Function",
-        "xray:PutTraceSegments and xray:PutTelemetryRecords added to global policies",
-        "Explicit AWS::Logs::LogGroup resources for each function with RetentionInDays: 14",
-        "YAML is syntactically valid"
-      ],
-      "priority": 6,
-      "passes": true
-    },
-    {
-      "id": "US-D06",
-      "title": "Add new SAM parameters and outputs",
-      "description": "Add CorsAllowOrigin, RulesBucket, RulesKey, GraphqlTimeoutMs parameters and GRAPHQL_TIMEOUT_MS global env var. Add RulesEndpoint output.",
-      "acceptanceCriteria": [
-        "CorsAllowOrigin parameter (String, default '*')",
-        "RulesBucket parameter (String, default '')",
-        "RulesKey parameter (String, default 'v2/rules.json')",
-        "GraphqlTimeoutMs parameter (Number, default 10000)",
-        "GRAPHQL_TIMEOUT_MS added to Globals env vars",
-        "RulesEndpoint added to Outputs",
-        "YAML is syntactically valid"
+        "15/16 api.spec.js tests pass",
+        "The v2 engine DELIVERED test failure at line 302 is pre-existing, not a regression"
       ],
       "priority": 1,
       "passes": true
+    },
+    {
+      "id": "US-E02",
+      "title": "Config module tests",
+      "description": "Verify config tests at packages/support-common/test/config.spec.js are comprehensive, including production validation, type coercion, and AUTH_MODE guard.",
+      "acceptanceCriteria": [
+        "Config tests cover frozen config, defaults, type coercion, corsOrigins parsing",
+        "Production validation tests for AUTH_MODE=none, missing OKTA_ISSUER, missing GRAPHQL_SECRET_ARN",
+        "Tests pass in development and test modes"
+      ],
+      "priority": 2,
+      "passes": false
+    },
+    {
+      "id": "US-E03",
+      "title": "Health check endpoint test",
+      "description": "Add a test to api.spec.js that GET /api/v1/health returns 200 with { status: 'ok', timestamp }. No Authorization header needed.",
+      "acceptanceCriteria": [
+        "Health check test returns 200",
+        "Response includes status: 'ok' and a timestamp",
+        "No Authorization header required"
+      ],
+      "priority": 3,
+      "passes": false
+    },
+    {
+      "id": "US-E04",
+      "title": "GraphQL client timeout test",
+      "description": "Create packages/support-common/test/graphql-client.spec.js testing that delayed nock responses trigger UpstreamError with timeout message and retryable: true.",
+      "acceptanceCriteria": [
+        "Timeout triggers UpstreamError with 'timeout' in message",
+        "Error has retryable: true",
+        "Uses nock with .delay() to simulate slow response"
+      ],
+      "priority": 4,
+      "passes": false
+    },
+    {
+      "id": "US-E05",
+      "title": "RulesStore unit tests",
+      "description": "Create packages/support-common/test/rulesStore.spec.js testing filesystem fallback, in-memory cache, cache clear after putRules, and S3 path mocking.",
+      "acceptanceCriteria": [
+        "Filesystem fallback when RULES_BUCKET is not set",
+        "In-memory cache on second getRules call",
+        "Cache clear after putRules",
+        "S3 path tests with mocked @aws-sdk/client-s3"
+      ],
+      "priority": 5,
+      "passes": false
+    },
+    {
+      "id": "US-E06",
+      "title": "Full regression test suite",
+      "description": "Run the complete test suite. All tests must pass except the pre-existing v2 failure. Document results.",
+      "acceptanceCriteria": [
+        "All tests pass except pre-existing v2 failures",
+        "No regressions introduced by Phase E changes"
+      ],
+      "priority": 6,
+      "passes": false
     }
   ]
 }
