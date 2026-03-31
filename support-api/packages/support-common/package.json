@@ -14,10 +14,13 @@
     "node-fetch": "^2.7.0"
   },
   "devDependencies": {
-    "jest": "^29.7.0"
+    "jest": "^29.7.0",
+    "nock": "^13.5.0"
   },
   "jest": {
     "testEnvironment": "node",
-    "testMatch": ["**/test/**/*.spec.js"]
+    "testMatch": [
+      "**/test/**/*.spec.js"
+    ]
   }
 }

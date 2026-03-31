@@ -48,7 +48,7 @@
         "Uses nock with .delay() to simulate slow response"
       ],
       "priority": 4,
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-E05",
