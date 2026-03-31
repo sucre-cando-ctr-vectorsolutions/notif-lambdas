@@ -5,8 +5,11 @@
 const fetch = require('node-fetch');
 
 const { UpstreamError } = require('../util/errors');
+const { getSecret }     = require('../util/secrets');
 
+const GRAPHQL_SECRET_ARN   = process.env.GRAPHQL_SECRET_ARN        || '';
 const GRAPHQL_ENDPOINT     = process.env.GRAPHQL_ENDPOINT          || 'http://localhost:4000/graphql';
+const VTP_PRINCIPAL        = process.env.VTP_PRINCIPAL             || '';
 const AUTH_HEADER_NAME     = process.env.GRAPHQL_AUTH_HEADER_NAME  || 'x-api-key';
 const AUTH_HEADER_VALUE    = process.env.GRAPHQL_AUTH_HEADER_VALUE || '';
 
@@ -17,6 +20,29 @@ try {
   }
 } catch {
   // malformed JSON — ignore, log at first use
+}
+
+// Resolved config from Secrets Manager (populated on first call)
+let _resolvedConfig = null;
+
+/**
+ * Loads GraphQL config from Secrets Manager (once per cold start).
+ * Falls back to environment variables when no secret ARN is configured.
+ *
+ * Expected secret JSON shape:
+ *   { "graphqlEndpoint": "https://...", "vtpPrincipal": "..." }
+ */
+async function _resolveConfig() {
+  if (_resolvedConfig) return _resolvedConfig;
+
+  const secret = await getSecret(GRAPHQL_SECRET_ARN);
+
+  _resolvedConfig = {
+    endpoint:     (secret && secret.graphqlEndpoint) || GRAPHQL_ENDPOINT,
+    vtpPrincipal: (secret && secret.vtpPrincipal)    || VTP_PRINCIPAL,
+  };
+
+  return _resolvedConfig;
 }
 
 /**
@@ -30,9 +56,12 @@ try {
 async function executeQuery(query, variables, opts = {}) {
   const { logger, requestId } = opts;
 
+  const config = await _resolveConfig();
+
   const headers = {
-    'content-type': 'application/json',
-    'x-request-id': requestId || '',
+    'content-type':    'application/json',
+    'x-request-id':    requestId || '',
+    'x-vtp-principal': config.vtpPrincipal,
     [AUTH_HEADER_NAME]: AUTH_HEADER_VALUE,
     ..._extraHeaders,
   };
@@ -40,7 +69,7 @@ async function executeQuery(query, variables, opts = {}) {
   const start = Date.now();
   let resp;
   try {
-    resp = await fetch(GRAPHQL_ENDPOINT, {
+    resp = await fetch(config.endpoint, {
       method:  'POST',
       headers,
       body:    JSON.stringify({ query, variables }),
