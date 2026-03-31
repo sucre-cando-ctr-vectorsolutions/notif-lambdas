@@ -21,6 +21,23 @@ afterAll(() => {
 });
 afterEach(() => nock.cleanAll());
 
+// ── GET /api/v1/health ───────────────────────────────────────────────────────
+
+describe('GET /api/v1/health', () => {
+
+  test('200 — returns status ok with timestamp, no auth required', async () => {
+    const res = await request(app)
+      .get('/api/v1/health');
+    // No Authorization header sent
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.timestamp).toBeDefined();
+    // Verify timestamp is a valid ISO string
+    expect(new Date(res.body.timestamp).toISOString()).toBe(res.body.timestamp);
+  });
+});
+
 // ── GET /api/v1/messages/search ───────────────────────────────────────────────
 
 describe('GET /api/v1/messages/search', () => {
