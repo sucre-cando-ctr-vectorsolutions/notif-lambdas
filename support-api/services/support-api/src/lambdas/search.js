@@ -2,9 +2,10 @@
 
 const { makeLogger }      = require('support-common/src/util/logger');
 const { getRequestId }    = require('support-common/src/util/requestId');
-const { toErrorResponse } = require('support-common/src/util/errors');
-const { verifyToken, assertTenantAccess } = require('support-common/src/auth/oktaJwt');
-const { validateSearchInput }             = require('support-common/src/guardrails/validate');
+const { errorResponse }   = require('support-common/src/util/errors');
+const { assertTenantAccess }       = require('support-common/src/auth/oktaJwt');
+const { extractTokenPayload }      = require('support-common/src/auth/extractAuth');
+const { validateSearchInput }      = require('support-common/src/guardrails/validate');
 const { executeQuery }                    = require('support-common/src/graphql/client');
 const { SEARCH_EMAIL_MESSAGES }           = require('support-common/src/graphql/queries');
 const config                              = require('support-common/src/util/config');
@@ -27,19 +28,9 @@ async function handler(event, context) {
   // ── Auth ────────────────────────────────────────────────────────────────────
   let tokenPayload;
   try {
-    const authorizerPayload = event.requestContext &&
-      event.requestContext.authorizer &&
-      event.requestContext.authorizer.tokenPayload;
-    if (authorizerPayload) {
-      tokenPayload = typeof authorizerPayload === 'string'
-        ? JSON.parse(authorizerPayload)
-        : authorizerPayload;
-    } else {
-      tokenPayload = await verifyToken((event.headers || {})['authorization']);
-    }
+    tokenPayload = await extractTokenPayload(event);
   } catch (err) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   // ── Parse + validate query params ──────────────────────────────────────────
@@ -49,16 +40,14 @@ async function handler(event, context) {
   try {
     params = validateSearchInput(qs);
   } catch (err) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   // ── Tenant scoping ──────────────────────────────────────────────────────────
   try {
     assertTenantAccess(tokenPayload, params.externalTenantId);
   } catch (err) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   // ── GraphQL call ────────────────────────────────────────────────────────────
@@ -87,8 +76,7 @@ async function handler(event, context) {
     gqlMs   = result.gqlMs;
   } catch (err) {
     logger.error('graphql_error', { error: err.message });
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   const totalMs      = Date.now() - start;

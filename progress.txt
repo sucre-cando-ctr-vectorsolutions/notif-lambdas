@@ -1,67 +1,56 @@
 # Phase Progress Log
 Started: 2026-03-31T17:23:12Z
+---
 
 ## Codebase Patterns
-- **CJS everywhere in support-api**: All files use `'use strict';` + `require()` / `module.exports`
-- **node-fetch v2 required**: v2 is CJS-compatible and works with nock for test mocking; do not upgrade
-- **Config module (Phase A)**: `packages/support-common/src/util/config.js` exports a frozen config object built from env vars with defaults and type coercion. Import it directly; it's a singleton.
-- **UpstreamError pattern**: Third constructor argument is an options object `{ retryable: boolean }`. Default is `false`.
-- **Secrets Manager override**: `_resolveConfig()` in client.js fetches secrets once per cold start, caches result. Secret values take precedence over config values.
-- **Pre-existing v2 test failures**: The v2 evaluator tests and one api.spec v2 test fail because rules.json has `eventFilter: ["DELIVERED"]` but events use `type: "DELIVERY"`, and `CHECK_SUPPRESSED` is disconnected from the node chain. These are taxonomy data bugs, not code bugs.
-- **Keep-alive agents**: Module-level `http.Agent`/`https.Agent` with `keepAlive: true` are reused across Lambda warm-start invocations.
+- CJS throughout support-api/: `'use strict'` + `require()` + `module.exports`
+- Lambda handlers return `{ statusCode, body: JSON.stringify(...) }`
+- Error handling pattern: `errorResponse(requestId, err)` (new, replaces toErrorResponse + stringify)
+- Auth extraction: `extractTokenPayload(event)` checks authorizer context first, falls back to JWT verify
+- Config module (Phase A): `require('support-common/src/util/config')` — frozen object, central env-var reader
+- Pre-existing test failures: v2 evaluator.spec.js (8 failures) and 1 api.spec.js v2 test — the v2 rule engine returns UNKNOWN for many cases
 ---
 
-## 2026-03-31 - US-B01: Add fetch timeout via AbortController
-- Implemented AbortController-based timeout in `executeQuery()`
-- Timeout reads from `config.graphql.timeoutMs` (default 10000ms)
-- On abort, throws `UpstreamError` with 'timeout' in message
-- Signal passed to fetch options; timer cleared on success or error
-- Files changed:
-  - `packages/support-common/src/graphql/client.js`
+## 2026-03-31 - US-C01
+- Created `packages/support-common/src/auth/extractAuth.js` with `extractTokenPayload(event)`
+- Updated `services/support-api/src/lambdas/search.js` to use extractTokenPayload
+- Updated `services/support-api/src/lambdas/timeline.js` to use extractTokenPayload
+- Removed ~15-line duplicated auth blocks from both handlers
 - **Learnings:**
-  - Node 18+ has native AbortController, no polyfill needed
-  - `e.name === 'AbortError'` is the reliable way to detect abort in node-fetch v2
-  - clearTimeout must happen in both catch and after successful fetch
+  - The lambdaAdapter in routes.js already serializes tokenPayload into event.requestContext.authorizer, so extractAuth handles both string and object forms
+  - search.js still imports assertTenantAccess from oktaJwt (separate concern)
 ---
 
-## 2026-03-31 - US-B02: Enable HTTP keep-alive agent
-- Added module-level `http.Agent` and `https.Agent` with `keepAlive: true`
-- Agent selection based on endpoint URL protocol (https vs http)
-- Agent passed to node-fetch via `agent` option
-- Files changed:
-  - `packages/support-common/src/graphql/client.js`
+## 2026-03-31 - US-C02
+- Created `packages/support-common/src/util/rulesStore.js` with getRules(), putRules(), clearCache()
+- Added `@aws-sdk/client-s3` to `packages/support-common/package.json`
+- Rewrote `services/support-api/src/lambdas/rules.js` to use rulesStore instead of direct fs
+- S3 client is lazily initialized (only created on first use)
+- In-memory cache cleared on putRules() so next getRules() fetches fresh
+- Filesystem fallback when RULES_BUCKET not set
 - **Learnings:**
-  - node-fetch v2 supports the `agent` option natively
-  - Module-level agents persist across warm Lambda invocations, eliminating TCP handshake overhead
-  - nock intercepts work fine with custom agents
+  - rulesStore reads config.app.rulesBucket and config.app.rulesKey (from Phase A's config module)
+  - Validation of rules structure (version, entryNode, nodes array) moved into putRules()
+  - `require('@aws-sdk/client-s3')` is done lazily inside functions to avoid import errors when not installed
 ---
 
-## 2026-03-31 - US-B03: Improve GraphQL error classification
-- Added `retryable` boolean property to `UpstreamError` (default: false)
-- Network errors and timeouts: `retryable: true`
-- HTTP 5xx: `retryable: true`; HTTP 4xx: `retryable: false`
-- GraphQL-level errors (errors array): `retryable: false`
-- Non-JSON response: `retryable: true` (likely transient)
-- All error log entries now include `retryable` flag
-- Files changed:
-  - `packages/support-common/src/util/errors.js`
-  - `packages/support-common/src/graphql/client.js`
+## 2026-03-31 - US-C03
+- Added `errorResponse(requestId, error)` to `packages/support-common/src/util/errors.js`
+- Updated search.js: 4 catch blocks simplified from 2-line pattern to `return errorResponse(...)`
+- Updated timeline.js: 4 catch blocks + 1 inline error simplified
+- Updated rules.js: 2 catch blocks + 1 405 response simplified
 - **Learnings:**
-  - UpstreamError constructor now takes optional third arg `{ retryable }`
-  - Existing code that constructs UpstreamError with 2 args still works (defaults to false)
-  - Handler-level code (search.js, timeline.js) also logs graphql_error; the client-level logging adds the retryable flag
+  - errorResponse wraps toErrorResponse + JSON.stringify into one call
+  - toErrorResponse still exported for routes.js Express middleware (which needs the object form, not stringified)
 ---
 
-## 2026-03-31 - US-B04: Update GraphQL client to use config module
-- Replaced all process.env reads with `config.graphql.*` properties
-- Removed module-level env var constants (GRAPHQL_SECRET_ARN, GRAPHQL_ENDPOINT, etc.)
-- Removed `_extraHeaders` parsing logic (now handled by config module)
-- Removed `_getTimeoutMs()` helper (now uses `config.graphql.timeoutMs` directly)
-- `_resolveConfig()` still caches; secret values still override config values
-- Files changed:
-  - `packages/support-common/src/graphql/client.js`
+## 2026-03-31 - US-C04
+- Updated `packages/support-common/src/index.js` with three new exports:
+  - `extractTokenPayload` from auth/extractAuth
+  - `rulesStore` from util/rulesStore
+  - `config` from util/config
+- All existing exports preserved
 - **Learnings:**
-  - Config module is imported at top level as a singleton; no lazy loading needed
-  - Config handles defaults, type coercion, and JSON parsing for extra headers
-  - The variable name in `_resolveConfig` was renamed from `config` to `resolved` to avoid shadowing the imported config module
+  - extractTokenPayload exported as a direct function reference, not a module object
+  - rulesStore exported as a module object (getRules, putRules, clearCache)
 ---

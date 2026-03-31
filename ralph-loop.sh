@@ -1,12 +1,12 @@
 #!/bin/bash
-# Ralph loop for phase: Phase B - GraphQL
+# Ralph loop for phase: Phase C - Handlers
 # Usage: ./ralph-loop.sh [max_iterations]
 set -e
 
 MAX_ITERATIONS=${1:-20}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "Starting Ralph loop — Phase B - GraphQL"
+echo "Starting Ralph loop — Phase C - Handlers"
 echo "Max iterations: $MAX_ITERATIONS"
 
 for i in $(seq 1 $MAX_ITERATIONS); do
@@ -19,7 +19,7 @@ for i in $(seq 1 $MAX_ITERATIONS); do
 
   if echo "$OUTPUT" | grep -q "PHASE_COMPLETE"; then
     echo ""
-    echo "Phase B - GraphQL complete at iteration $i!"
+    echo "Phase C - Handlers complete at iteration $i!"
     exit 0
   fi
 

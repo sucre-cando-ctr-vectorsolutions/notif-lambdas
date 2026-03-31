@@ -7,6 +7,7 @@
     "build:layer": "node scripts/build-layer.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.600.0",
     "@aws-sdk/client-secrets-manager": "^3.600.0",
     "jsonwebtoken": "^9.0.2",
     "jwks-rsa": "^3.1.0",

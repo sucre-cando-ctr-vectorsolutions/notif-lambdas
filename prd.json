@@ -1,69 +1,71 @@
 {
   "project": "notif-lambdas",
-  "branchName": "phase-b-graphql",
-  "description": "GraphQL Client Hardening — fetch timeout, HTTP keep-alive, error classification, config integration",
+  "branchName": "phase-c-handlers",
+  "description": "Handler Refactoring — shared auth extraction, S3 rules storage, DRY error handling, updated exports",
   "userStories": [
     {
-      "id": "US-B01",
-      "title": "Add fetch timeout via AbortController",
-      "description": "As a developer, I need GraphQL requests to have an explicit timeout so that hanging upstream calls don't consume the full Lambda timeout.",
+      "id": "US-C01",
+      "title": "Extract shared auth extraction utility",
+      "description": "As a developer, I need a shared utility to extract token payload from Lambda events so that the duplicated auth extraction code in search.js and timeline.js is consolidated into one place.",
       "acceptanceCriteria": [
-        "executeQuery() uses AbortController to abort fetch after configurable timeout",
-        "Default timeout is 10000ms (10 seconds)",
-        "Timeout is read from config.graphql.timeoutMs if config module is available, else falls back to GRAPHQL_TIMEOUT_MS env var or 10000",
-        "On timeout, throws UpstreamError with message containing 'timeout'",
-        "AbortController signal is passed to fetch options",
-        "Existing tests still pass (npm test in support-api/)"
+        "File created at packages/support-common/src/auth/extractAuth.js",
+        "Exports async function extractTokenPayload(event) that handles both authorizer context and direct JWT verification",
+        "Handles: event.requestContext.authorizer.tokenPayload (string or object) and falls back to verifyToken(event.headers.authorization)",
+        "search.js and timeline.js import and use extractTokenPayload instead of inline auth extraction",
+        "Duplicated ~15-line auth blocks removed from both handlers",
+        "All existing tests still pass (npm test in support-api/)"
       ],
       "priority": 1,
       "passes": true,
-      "notes": ""
+      "notes": "All 15 passing API tests remain passing. Pre-existing v2 evaluator test failure unrelated."
     },
     {
-      "id": "US-B02",
-      "title": "Enable HTTP keep-alive agent",
-      "description": "As a developer, I need HTTP connections to be reused across Lambda invocations so that TCP handshake overhead is eliminated on warm starts.",
+      "id": "US-C02",
+      "title": "Refactor rules handler for S3 persistence",
+      "description": "As a developer, I need the rules handler to use S3 for persistence instead of the local filesystem so that it works in Lambda's read-only environment.",
       "acceptanceCriteria": [
-        "A shared http.Agent and https.Agent with keepAlive: true are created at module level",
-        "The correct agent (http or https based on endpoint URL) is passed to node-fetch calls",
-        "Agent is created once and reused across invocations (module-level variable)",
-        "Existing tests still pass"
+        "File created at packages/support-common/src/util/rulesStore.js",
+        "Exports getRules() and putRules(rules) functions",
+        "getRules(): reads from S3 (RULES_BUCKET/RULES_KEY), parses JSON, caches in memory; falls back to filesystem read when RULES_BUCKET is not set (local dev)",
+        "putRules(rules): validates rules structure, writes to S3; falls back to filesystem write when RULES_BUCKET is not set",
+        "In-memory cache is cleared on successful putRules() so next getRules() fetches fresh",
+        "@aws-sdk/client-s3 added to support-common package.json dependencies",
+        "rules.js handler updated to use rulesStore instead of direct fs.readFileSync/writeFileSync",
+        "Local dev (no RULES_BUCKET) still works with filesystem read/write",
+        "All existing tests still pass"
       ],
       "priority": 2,
       "passes": true,
-      "notes": ""
+      "notes": "S3 client initialized lazily. Filesystem fallback when RULES_BUCKET not set."
     },
     {
-      "id": "US-B03",
-      "title": "Improve GraphQL error classification",
-      "description": "As a developer, I need GraphQL errors to be classified as retryable or non-retryable so that observability and future retry logic can distinguish transient from permanent failures.",
+      "id": "US-C03",
+      "title": "DRY up handler error response pattern",
+      "description": "As a developer, I need a helper function that converts errors to Lambda response format so that the repeated try/catch → toErrorResponse → JSON.stringify pattern is consolidated.",
       "acceptanceCriteria": [
-        "UpstreamError class in util/errors.js gains an optional 'retryable' boolean property",
-        "Network errors and timeouts set retryable: true",
-        "HTTP 5xx responses set retryable: true",
-        "HTTP 4xx responses set retryable: false",
-        "GraphQL-level errors (valid HTTP response but errors array) set retryable: false",
-        "Logger output includes retryable flag when logging GraphQL errors",
-        "Existing tests still pass"
+        "Helper function added (either in errors.js or a new file): errorResponse(requestId, err) returns { statusCode, body: JSON.stringify(errBody) }",
+        "search.js, timeline.js, and rules.js use the helper instead of inline toErrorResponse + JSON.stringify",
+        "Reduces repeated code in each catch block to a single function call",
+        "All existing tests still pass"
       ],
       "priority": 3,
       "passes": true,
-      "notes": ""
+      "notes": "errorResponse() added to errors.js. All three handlers updated."
     },
     {
-      "id": "US-B04",
-      "title": "Update GraphQL client to use config module",
-      "description": "As a developer, I need the GraphQL client to read configuration from the centralized config module instead of scattered process.env reads, so that configuration is consistent.",
+      "id": "US-C04",
+      "title": "Update support-common index.js exports",
+      "description": "As a developer, I need the support-common index.js to export the new modules so that consuming code can import them cleanly.",
       "acceptanceCriteria": [
-        "client.js imports config from util/config.js",
-        "GRAPHQL_SECRET_ARN, GRAPHQL_ENDPOINT, VTP_PRINCIPAL, AUTH_HEADER_NAME, AUTH_HEADER_VALUE, GRAPHQL_EXTRA_HEADERS replaced with config.graphql.* properties",
-        "Secrets Manager override behavior preserved (secret values take precedence)",
-        "_resolveConfig still caches resolved config",
-        "Existing tests still pass"
+        "packages/support-common/src/index.js exports extractTokenPayload from auth/extractAuth",
+        "packages/support-common/src/index.js exports rulesStore from util/rulesStore",
+        "packages/support-common/src/index.js exports config from util/config (if config.js exists from Phase A)",
+        "All existing exports remain unchanged",
+        "All existing tests still pass"
       ],
       "priority": 4,
       "passes": true,
-      "notes": ""
+      "notes": "All three new exports added: extractTokenPayload, rulesStore, config."
     }
   ]
 }

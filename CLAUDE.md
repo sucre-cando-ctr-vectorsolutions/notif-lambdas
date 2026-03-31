@@ -1,4 +1,4 @@
-# Ralph Agent — Phase B: GraphQL Client Hardening
+# Ralph Agent — Phase C: Handler Refactoring
 
 You are an autonomous coding agent. You handle ONE user story per invocation.
 
@@ -6,7 +6,7 @@ You are an autonomous coding agent. You handle ONE user story per invocation.
 
 1. Read `prd.json` in this directory
 2. Read `progress.txt` — check the Codebase Patterns section first
-3. Verify you are on branch `phase-b-graphql`. If not: `git checkout phase-b-graphql`
+3. Verify you are on branch `phase-c-handlers`. If not: `git checkout phase-c-handlers`
 4. Pick the **highest priority** user story where `passes: false`
 5. If no stories remain with `passes: false` → reply with: PHASE_COMPLETE
 6. Implement that single user story
@@ -18,7 +18,7 @@ You are an autonomous coding agent. You handle ONE user story per invocation.
    - `git checkout -- .` to reset unstaged changes
 10. Update `prd.json` to set `passes: true` for the completed story
 11. Append progress to `progress.txt` (format below)
-12. When ALL stories have `passes: true` → push: `git push origin phase-b-graphql`
+12. When ALL stories have `passes: true` → push: `git push origin phase-c-handlers`
 
 ## Stop Condition
 
@@ -52,33 +52,38 @@ section at the TOP of progress.txt. Only general, reusable patterns.
 - Do NOT commit broken code
 - Follow existing code patterns (CJS require/module.exports)
 - Keep changes focused to this phase's scope
-- node-fetch v2 (CJS) MUST stay — it's required for nock compatibility in tests
+- Do NOT modify the GraphQL client (that's Phase B's scope)
 - Do NOT modify files outside support-api/ unless absolutely necessary
 
 ## Codebase Context
 
 This is a Node.js (CJS) monorepo at `support-api/` with npm workspaces:
-- `packages/support-common/src/graphql/client.js` — the main file you'll modify
-- `packages/support-common/src/util/errors.js` — UpstreamError class
-- `packages/support-common/src/util/secrets.js` — Secrets Manager integration
-- `packages/support-common/src/util/config.js` — centralized config (from Phase A)
+- `packages/support-common/` — shared library
+- `services/support-api/` — Express server + Lambda handlers
 
 Key patterns:
 - All files use `'use strict';` at top
 - CJS: `require()` / `module.exports`
-- node-fetch v2 is used (CJS compatible, works with nock)
-- Secrets Manager config is cached per cold start
-- GraphQL client already has structured logging
+- Handlers export `handler(event, context)` returning `{ statusCode, body: string }`
+- Auth extraction is duplicated in search.js and timeline.js (identical ~15 lines)
+- rules.js uses fs.readFileSync/writeFileSync (won't work in Lambda)
+- errors.js has `toErrorResponse(requestId, err)` returning `{ statusCode, body }`
 
 Key files you'll modify:
-- MODIFY: `packages/support-common/src/graphql/client.js` (timeout, keep-alive, config)
-- MODIFY: `packages/support-common/src/util/errors.js` (retryable flag on UpstreamError)
+- NEW: `packages/support-common/src/auth/extractAuth.js`
+- NEW: `packages/support-common/src/util/rulesStore.js`
+- MODIFY: `packages/support-common/src/util/errors.js` (add errorResponse helper)
+- MODIFY: `packages/support-common/src/index.js` (new exports)
+- MODIFY: `services/support-api/src/lambdas/search.js` (use extractAuth, errorResponse)
+- MODIFY: `services/support-api/src/lambdas/timeline.js` (use extractAuth, errorResponse)
+- MODIFY: `services/support-api/src/lambdas/rules.js` (use rulesStore)
+- MODIFY: `packages/support-common/package.json` (add @aws-sdk/client-s3)
 
 ## Context
 - Original task: Do a refactor of the support-api make it ready for prod and allow consumption for the graphql endpoint also the api is supposed to live inside a cloud function
-- Phase scope: GraphQL Client Hardening — fetch timeout, HTTP keep-alive, error classification, config integration
-- Workspace: /tmp/notif-lambdas-phases/phase-b
-- Branch: phase-b-graphql
+- Phase scope: Handler Refactoring — shared auth extraction, S3 rules storage, DRY error handling, updated exports
+- Workspace: /tmp/notif-lambdas-phases/phase-c
+- Branch: phase-c-handlers
 - Dependencies satisfied: Phase A (config.js exists in this worktree)
 - Patterns from prior phases: check progress.txt for Phase A learnings
 

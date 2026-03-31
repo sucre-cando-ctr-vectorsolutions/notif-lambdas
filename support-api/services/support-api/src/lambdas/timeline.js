@@ -2,8 +2,8 @@
 
 const { makeLogger }      = require('support-common/src/util/logger');
 const { getRequestId }    = require('support-common/src/util/requestId');
-const { toErrorResponse } = require('support-common/src/util/errors');
-const { verifyToken }     = require('support-common/src/auth/oktaJwt');
+const { errorResponse }   = require('support-common/src/util/errors');
+const { extractTokenPayload } = require('support-common/src/auth/extractAuth');
 const { validateTimelineInput }  = require('support-common/src/guardrails/validate');
 const { executeQuery }           = require('support-common/src/graphql/client');
 const { EMAIL_MESSAGE_TIMELINE } = require('support-common/src/graphql/queries');
@@ -30,27 +30,16 @@ async function handler(event, context) {
   // ── Auth ────────────────────────────────────────────────────────────────────
   let tokenPayload; // eslint-disable-line no-unused-vars
   try {
-    const authorizerPayload = event.requestContext &&
-      event.requestContext.authorizer &&
-      event.requestContext.authorizer.tokenPayload;
-    if (authorizerPayload) {
-      tokenPayload = typeof authorizerPayload === 'string'
-        ? JSON.parse(authorizerPayload)
-        : authorizerPayload;
-    } else {
-      tokenPayload = await verifyToken((event.headers || {})['authorization']);
-    }
+    tokenPayload = await extractTokenPayload(event);
   } catch (err) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   // ── Validate ────────────────────────────────────────────────────────────────
   try {
     validateTimelineInput({ messageId, year, month });
   } catch (err) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   // ── GraphQL call ────────────────────────────────────────────────────────────
@@ -65,18 +54,16 @@ async function handler(event, context) {
     gqlMs   = result.gqlMs;
   } catch (err) {
     logger.error('graphql_error', { error: err.message });
-    const { statusCode, body: errBody } = toErrorResponse(requestId, err);
-    return { statusCode, body: JSON.stringify(errBody) };
+    return errorResponse(requestId, err);
   }
 
   const timelineResult = (gqlData && gqlData.emailMessageTimeline) || {};
 
   // 404 if message not found
   if (!timelineResult.emailMessage) {
-    const { statusCode, body: errBody } = toErrorResponse(requestId, {
+    return errorResponse(requestId, {
       code: 'NOT_FOUND', message: `Message ${messageId} not found`, statusCode: 404,
     });
-    return { statusCode, body: JSON.stringify(errBody) };
   }
 
   const rawEvents    = timelineResult.events || [];
