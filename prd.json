@@ -1,0 +1,86 @@
+{
+  "project": "notif-lambdas",
+  "branchName": "phase-a-foundation",
+  "description": "Foundation & Configuration — centralized config, health check, security headers, AUTH_MODE guard",
+  "userStories": [
+    {
+      "id": "US-A01",
+      "title": "Create centralized config module",
+      "description": "As a developer, I need a single config module that reads all environment variables in one place with defaults, type coercion, and production validation, so that configuration is consistent and misconfiguration fails fast at startup.",
+      "acceptanceCriteria": [
+        "File created at packages/support-common/src/util/config.js",
+        "Exports frozen config object with sections: graphql, auth, guardrails, app, server",
+        "graphql section includes: secretArn, endpoint, vtpPrincipal, authHeaderName, authHeaderValue, extraHeaders, timeoutMs (default 10000)",
+        "auth section includes: mode, oktaIssuer, oktaAudience",
+        "guardrails section includes: maxRecipients (number), maxPageSize (number), defaultPageSize (number)",
+        "app section includes: applicationId, taxonomyVersion, rulesBucket, rulesKey",
+        "server section includes: port (number), logLevel, nodeEnv, corsOrigins (array)",
+        "Missing required vars in production (OKTA_ISSUER, GRAPHQL_SECRET_ARN) throw descriptive error",
+        "In test/development mode, all vars have safe defaults",
+        "Existing tests still pass (npm test in support-api/)"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-A02",
+      "title": "Add AUTH_MODE production guard",
+      "description": "As an ops engineer, I need the system to refuse to start if AUTH_MODE=none in production, so that JWT validation cannot be accidentally bypassed.",
+      "acceptanceCriteria": [
+        "config.js throws an error if NODE_ENV=production and AUTH_MODE=none",
+        "Error message clearly states: 'AUTH_MODE=none is not allowed in production'",
+        "Does not throw in development or test modes",
+        "Existing tests still pass"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-A03",
+      "title": "Create health check Lambda handler",
+      "description": "As an ops engineer, I need a health check endpoint that returns service status without requiring authentication, so that monitoring and load balancers can verify the service is running.",
+      "acceptanceCriteria": [
+        "File created at services/support-api/src/lambdas/health.js",
+        "Exports handler(event, context) following same pattern as other handlers",
+        "Returns { statusCode: 200, body: JSON.stringify({ status: 'ok', timestamp: ISO string }) }",
+        "No auth required (no verifyToken call)",
+        "Health route added to services/support-api/src/express/routes.js as GET /health (no authMiddleware)",
+        "Existing tests still pass"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-A04",
+      "title": "Update handlers to import from config module",
+      "description": "As a developer, I need the Lambda handlers to use the centralized config module instead of reading process.env directly, so that configuration is consistent across all handlers.",
+      "acceptanceCriteria": [
+        "search.js imports APPLICATION_ID from config instead of process.env",
+        "rules.js imports RULES_PATH from config instead of process.env",
+        "timeline.js uses config for any env var reads",
+        "No direct process.env reads remain in handler files (except via config module)",
+        "All existing tests still pass"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-A05",
+      "title": "Add security response headers",
+      "description": "As a security engineer, I need API responses to include standard security headers, so that common web vulnerabilities are mitigated.",
+      "acceptanceCriteria": [
+        "Express middleware in server.js adds: X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Cache-Control: no-store",
+        "Lambda handler responses also get these headers via a shared utility or by adding a defaultHeaders object",
+        "Headers appear on all API responses (success and error)",
+        "Existing tests still pass"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": ""
+    }
+  ]
+}
