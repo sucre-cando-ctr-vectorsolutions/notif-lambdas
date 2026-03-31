@@ -10,6 +10,7 @@ const { adapt }            = require('./lambdaAdapter');
 const searchHandler   = require('../lambdas/search');
 const timelineHandler = require('../lambdas/timeline');
 const rulesHandler    = require('../lambdas/rules');
+const healthHandler   = require('../lambdas/health');
 
 const router = Router();
 
@@ -30,6 +31,15 @@ async function authMiddleware(req, res, next) {
 }
 
 // ── Routes ────────────────────────────────────────────────────────────────────
+
+// Health check — no auth required
+router.get('/health', async (req, res, next) => {
+  try {
+    await adapt(healthHandler.handler, req, res);
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/messages/search', authMiddleware, async (req, res, next) => {
   try {
