@@ -6,13 +6,15 @@ Description: >
 
 # ── Parameters ─────────────────────────────────────────────────────────────────
 Parameters:
-  GraphqlEndpoint:
+  GraphqlSecretArn:
     Type: String
-    Description: URL of the Notifications GraphQL service
+    Description: >
+      ARN of the Secrets Manager secret containing GraphQL config.
+      Expected JSON: { "graphqlEndpoint": "https://...", "vtpPrincipal": "..." }
 
   GraphqlAuthHeaderName:
     Type: String
-    Default: x-vtp-principal
+    Default: x-api-key
     Description: Header name used to authenticate with the GraphQL service
 
   GraphqlAuthHeaderValue:
@@ -57,7 +59,7 @@ Globals:
     Environment:
       Variables:
         NODE_ENV:                  production
-        GRAPHQL_ENDPOINT:          !Ref GraphqlEndpoint
+        GRAPHQL_SECRET_ARN:        !Ref GraphqlSecretArn
         GRAPHQL_AUTH_HEADER_NAME:  !Ref GraphqlAuthHeaderName
         GRAPHQL_AUTH_HEADER_VALUE: !Ref GraphqlAuthHeaderValue
         OKTA_ISSUER:               !Ref OktaIssuer
@@ -66,6 +68,13 @@ Globals:
         APPLICATION_ID:            !Ref ApplicationId
         MAX_RECIPIENTS:            !Sub "${MaxRecipients}"
         MAX_PAGE_SIZE:             !Sub "${MaxPageSize}"
+    Policies:
+      - Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - secretsmanager:GetSecretValue
+            Resource: !Ref GraphqlSecretArn
 
 # ── Resources ──────────────────────────────────────────────────────────────────
 Resources:
