@@ -7,8 +7,9 @@ const { verifyToken, assertTenantAccess } = require('support-common/src/auth/okt
 const { validateSearchInput }             = require('support-common/src/guardrails/validate');
 const { executeQuery }                    = require('support-common/src/graphql/client');
 const { SEARCH_EMAIL_MESSAGES }           = require('support-common/src/graphql/queries');
+const config                              = require('support-common/src/util/config');
 
-const APPLICATION_ID = process.env.APPLICATION_ID || '';
+const APPLICATION_ID = config.app.applicationId;
 
 /**
  * Lambda handler for GET /messages/search
