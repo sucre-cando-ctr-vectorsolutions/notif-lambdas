@@ -1,86 +1,71 @@
 {
   "project": "notif-lambdas",
-  "branchName": "phase-a-foundation",
-  "description": "Foundation & Configuration — centralized config, health check, security headers, AUTH_MODE guard",
+  "branchName": "phase-c-handlers",
+  "description": "Handler Refactoring — shared auth extraction, S3 rules storage, DRY error handling, updated exports",
   "userStories": [
     {
-      "id": "US-A01",
-      "title": "Create centralized config module",
-      "description": "As a developer, I need a single config module that reads all environment variables in one place with defaults, type coercion, and production validation, so that configuration is consistent and misconfiguration fails fast at startup.",
+      "id": "US-C01",
+      "title": "Extract shared auth extraction utility",
+      "description": "As a developer, I need a shared utility to extract token payload from Lambda events so that the duplicated auth extraction code in search.js and timeline.js is consolidated into one place.",
       "acceptanceCriteria": [
-        "File created at packages/support-common/src/util/config.js",
-        "Exports frozen config object with sections: graphql, auth, guardrails, app, server",
-        "graphql section includes: secretArn, endpoint, vtpPrincipal, authHeaderName, authHeaderValue, extraHeaders, timeoutMs (default 10000)",
-        "auth section includes: mode, oktaIssuer, oktaAudience",
-        "guardrails section includes: maxRecipients (number), maxPageSize (number), defaultPageSize (number)",
-        "app section includes: applicationId, taxonomyVersion, rulesBucket, rulesKey",
-        "server section includes: port (number), logLevel, nodeEnv, corsOrigins (array)",
-        "Missing required vars in production (OKTA_ISSUER, GRAPHQL_SECRET_ARN) throw descriptive error",
-        "In test/development mode, all vars have safe defaults",
-        "Existing tests still pass (npm test in support-api/)"
+        "File created at packages/support-common/src/auth/extractAuth.js",
+        "Exports async function extractTokenPayload(event) that handles both authorizer context and direct JWT verification",
+        "Handles: event.requestContext.authorizer.tokenPayload (string or object) and falls back to verifyToken(event.headers.authorization)",
+        "search.js and timeline.js import and use extractTokenPayload instead of inline auth extraction",
+        "Duplicated ~15-line auth blocks removed from both handlers",
+        "All existing tests still pass (npm test in support-api/)"
       ],
       "priority": 1,
       "passes": true,
-      "notes": ""
+      "notes": "All 15 passing API tests remain passing. Pre-existing v2 evaluator test failure unrelated."
     },
     {
-      "id": "US-A02",
-      "title": "Add AUTH_MODE production guard",
-      "description": "As an ops engineer, I need the system to refuse to start if AUTH_MODE=none in production, so that JWT validation cannot be accidentally bypassed.",
+      "id": "US-C02",
+      "title": "Refactor rules handler for S3 persistence",
+      "description": "As a developer, I need the rules handler to use S3 for persistence instead of the local filesystem so that it works in Lambda's read-only environment.",
       "acceptanceCriteria": [
-        "config.js throws an error if NODE_ENV=production and AUTH_MODE=none",
-        "Error message clearly states: 'AUTH_MODE=none is not allowed in production'",
-        "Does not throw in development or test modes",
-        "Existing tests still pass"
+        "File created at packages/support-common/src/util/rulesStore.js",
+        "Exports getRules() and putRules(rules) functions",
+        "getRules(): reads from S3 (RULES_BUCKET/RULES_KEY), parses JSON, caches in memory; falls back to filesystem read when RULES_BUCKET is not set (local dev)",
+        "putRules(rules): validates rules structure, writes to S3; falls back to filesystem write when RULES_BUCKET is not set",
+        "In-memory cache is cleared on successful putRules() so next getRules() fetches fresh",
+        "@aws-sdk/client-s3 added to support-common package.json dependencies",
+        "rules.js handler updated to use rulesStore instead of direct fs.readFileSync/writeFileSync",
+        "Local dev (no RULES_BUCKET) still works with filesystem read/write",
+        "All existing tests still pass"
       ],
       "priority": 2,
       "passes": true,
-      "notes": ""
+      "notes": "S3 client initialized lazily. Filesystem fallback when RULES_BUCKET not set."
     },
     {
-      "id": "US-A03",
-      "title": "Create health check Lambda handler",
-      "description": "As an ops engineer, I need a health check endpoint that returns service status without requiring authentication, so that monitoring and load balancers can verify the service is running.",
+      "id": "US-C03",
+      "title": "DRY up handler error response pattern",
+      "description": "As a developer, I need a helper function that converts errors to Lambda response format so that the repeated try/catch → toErrorResponse → JSON.stringify pattern is consolidated.",
       "acceptanceCriteria": [
-        "File created at services/support-api/src/lambdas/health.js",
-        "Exports handler(event, context) following same pattern as other handlers",
-        "Returns { statusCode: 200, body: JSON.stringify({ status: 'ok', timestamp: ISO string }) }",
-        "No auth required (no verifyToken call)",
-        "Health route added to services/support-api/src/express/routes.js as GET /health (no authMiddleware)",
-        "Existing tests still pass"
+        "Helper function added (either in errors.js or a new file): errorResponse(requestId, err) returns { statusCode, body: JSON.stringify(errBody) }",
+        "search.js, timeline.js, and rules.js use the helper instead of inline toErrorResponse + JSON.stringify",
+        "Reduces repeated code in each catch block to a single function call",
+        "All existing tests still pass"
       ],
       "priority": 3,
       "passes": true,
-      "notes": ""
+      "notes": "errorResponse() added to errors.js. All three handlers updated."
     },
     {
-      "id": "US-A04",
-      "title": "Update handlers to import from config module",
-      "description": "As a developer, I need the Lambda handlers to use the centralized config module instead of reading process.env directly, so that configuration is consistent across all handlers.",
+      "id": "US-C04",
+      "title": "Update support-common index.js exports",
+      "description": "As a developer, I need the support-common index.js to export the new modules so that consuming code can import them cleanly.",
       "acceptanceCriteria": [
-        "search.js imports APPLICATION_ID from config instead of process.env",
-        "rules.js imports RULES_PATH from config instead of process.env",
-        "timeline.js uses config for any env var reads",
-        "No direct process.env reads remain in handler files (except via config module)",
+        "packages/support-common/src/index.js exports extractTokenPayload from auth/extractAuth",
+        "packages/support-common/src/index.js exports rulesStore from util/rulesStore",
+        "packages/support-common/src/index.js exports config from util/config (if config.js exists from Phase A)",
+        "All existing exports remain unchanged",
         "All existing tests still pass"
       ],
       "priority": 4,
       "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-A05",
-      "title": "Add security response headers",
-      "description": "As a security engineer, I need API responses to include standard security headers, so that common web vulnerabilities are mitigated.",
-      "acceptanceCriteria": [
-        "Express middleware in server.js adds: X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Cache-Control: no-store",
-        "Lambda handler responses also get these headers via a shared utility or by adding a defaultHeaders object",
-        "Headers appear on all API responses (success and error)",
-        "Existing tests still pass"
-      ],
-      "priority": 5,
-      "passes": true,
-      "notes": ""
+      "notes": "All three new exports added: extractTokenPayload, rulesStore, config."
     }
   ]
 }

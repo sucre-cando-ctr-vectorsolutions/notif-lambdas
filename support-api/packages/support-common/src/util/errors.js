@@ -48,4 +48,17 @@ function toErrorResponse(requestId, error) {
   return { statusCode, body };
 }
 
-module.exports = { AppError, ValidationError, AuthError, UpstreamError, toErrorResponse };
+/**
+ * Convenience wrapper that calls toErrorResponse and JSON-stringifies the body,
+ * returning a Lambda-ready { statusCode, body: string } response object.
+ *
+ * Replaces the repeated pattern:
+ *   const { statusCode, body: errBody } = toErrorResponse(requestId, err);
+ *   return { statusCode, body: JSON.stringify(errBody) };
+ */
+function errorResponse(requestId, error) {
+  const { statusCode, body } = toErrorResponse(requestId, error);
+  return { statusCode, body: JSON.stringify(body) };
+}
+
+module.exports = { AppError, ValidationError, AuthError, UpstreamError, toErrorResponse, errorResponse };

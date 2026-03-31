@@ -1,108 +1,92 @@
-# notif-lambdas
+# Ralph Agent — Phase C: Handler Refactoring
 
-Email/notification delivery troubleshooting system for support engineers.
-Deterministic classification of delivery failures (bounce, complaint, suppression, etc.)
-using template-based taxonomy rules — no LLM inference.
+You are an autonomous coding agent. You handle ONE user story per invocation.
 
-## Project Structure
+## Your Task
 
-Three independent sub-projects in one repo:
+1. Read `prd.json` in this directory
+2. Read `progress.txt` — check the Codebase Patterns section first
+3. Verify you are on branch `phase-c-handlers`. If not: `git checkout phase-c-handlers`
+4. Pick the **highest priority** user story where `passes: false`
+5. If no stories remain with `passes: false` → reply with: PHASE_COMPLETE
+6. Implement that single user story
+7. Run quality checks: `cd support-api && npm test`
+8. If checks pass → commit ALL changes: `feat: [Story ID] - [Story Title]`
+9. If checks fail → fix and retry (up to 3 attempts). If stuck:
+   - Set the story's `notes` field in prd.json to describe the blocker
+   - Append failure to progress.txt
+   - `git checkout -- .` to reset unstaged changes
+10. Update `prd.json` to set `passes: true` for the completed story
+11. Append progress to `progress.txt` (format below)
+12. When ALL stories have `passes: true` → push: `git push origin phase-c-handlers`
 
-| Directory | Runtime | Pkg mgr | Purpose |
-|---|---|---|---|
-| `/` (root) | Node 20, ESM | yarn | Mock GraphQL server + schema reference |
-| `support-api/` | Node 18+, CJS | npm workspaces | REST API (Express + AWS Lambda) |
-| `ui/` | Vite + React 18 | npm | Frontend dashboard |
+## Stop Condition
 
-### Root
+After completing a story, check if ALL stories have `passes: true`.
+If yes, push and reply with exactly: PHASE_COMPLETE
+If no, end your response normally — the loop script will spawn a fresh iteration.
 
-- `mock-graphql-server.js` — CSV-backed mock GraphQL for local dev
-- `schema.gql` — Real federated GraphQL schema (read-only reference)
-- `email_delivery_events.csv` — Sample delivery event data
+## Progress Report Format
 
-### support-api/ (npm workspaces monorepo)
-
-```
-support-api/
-├── packages/support-common/       # Shared lib → Lambda Layer
-│   ├── src/classifier/            # Deterministic failure classifier
-│   │   ├── index.js               # Entry: dispatches v1/v2
-│   │   ├── rules.js               # v1 rule engine
-│   │   ├── normalizeTimeline.js   # Event normalization
-│   │   ├── taxonomyLoader.js      # Loads taxonomy JSON by version
-│   │   └── v2/                    # Rule-graph engine (compiler, evaluator, predicates, renderer)
-│   ├── src/graphql/               # GraphQL client (node-fetch v2)
-│   ├── src/auth/                  # Okta JWT validation
-│   ├── src/guardrails/            # Input validation (validate.js)
-│   ├── src/util/                  # Logger, errors, requestId
-│   └── taxonomy/                  # v1/ and v2/ rule definition JSON files
-└── services/support-api/
-    ├── src/express/               # Express server, routes, lambdaAdapter
-    ├── src/lambdas/               # search, timeline, rules, authorizer
-    ├── sam/template.yaml          # AWS SAM deployment
-    └── test/api.spec.js           # Integration tests (nock)
-```
-
-### ui/ (React + Vite + Tailwind)
+APPEND to progress.txt (never replace):
 
 ```
-ui/src/
-├── components/                    # NotifLookup, SearchForm, MessagesTable, TimelinePanel
-├── components/editor/             # Rule graph editor (React Flow + dagre)
-├── pages/RuleEditor.jsx           # Visual rule editor page
-├── services/                      # supportApiService, rulesApiService
-└── utils/                         # DAG layout, rules parsing/serialization
+## [Date/Time] - [Story ID]
+- What was implemented
+- Files changed
+- **Learnings:**
+  - Patterns discovered
+  - Gotchas encountered
+  - Useful context for other phases
+---
 ```
 
-Routes: `/` (NotifLookup), `/editor` (RuleEditor), `/health`
+## Codebase Patterns
 
-## Key Design Decisions
+If you discover a reusable pattern, add it to the `## Codebase Patterns`
+section at the TOP of progress.txt. Only general, reusable patterns.
 
-- **CJS in support-api** — Node 18 Lambda runtime compatibility
-- **ESM at root** — mock server + root package use `"type": "module"`
-- **node-fetch v2** in graphql/client.js — required for nock to intercept in tests
-- **AUTH_MODE=none** skips Okta JWT validation in local dev
-- **Taxonomy is deterministic** — JSON template rules, no LLM
-- **v2 taxonomy** uses a rule-graph engine with linear priority chain:
-  `COMPLAINT → SUPPRESSED → BOUNCE_HARD → REJECT → BOUNCE_SOFT → DELIVERED → THROTTLED → SENDER_CONFIG → TRANSIENT → ERROR_FALLBACK`
+## Rules
+- ONE story per iteration — implement one, then stop
+- ALL commits must pass quality checks
+- Do NOT commit broken code
+- Follow existing code patterns (CJS require/module.exports)
+- Keep changes focused to this phase's scope
+- Do NOT modify the GraphQL client (that's Phase B's scope)
+- Do NOT modify files outside support-api/ unless absolutely necessary
 
-## API Endpoints
+## Codebase Context
 
-| Method | Path | Handler | Description |
-|---|---|---|---|
-| GET | `/api/v1/messages/search` | search.js | Search messages by tenant/partition |
-| GET | `/api/v1/messages/:messageId/timeline` | timeline.js | Delivery timeline + classification |
-| GET | `/api/v1/rules` | rules.js | Read v2 taxonomy rules |
-| PUT | `/api/v1/rules` | rules.js | Update v2 taxonomy rules |
+This is a Node.js (CJS) monorepo at `support-api/` with npm workspaces:
+- `packages/support-common/` — shared library
+- `services/support-api/` — Express server + Lambda handlers
 
-## Local Development
+Key patterns:
+- All files use `'use strict';` at top
+- CJS: `require()` / `module.exports`
+- Handlers export `handler(event, context)` returning `{ statusCode, body: string }`
+- Auth extraction is duplicated in search.js and timeline.js (identical ~15 lines)
+- rules.js uses fs.readFileSync/writeFileSync (won't work in Lambda)
+- errors.js has `toErrorResponse(requestId, err)` returning `{ statusCode, body }`
 
-```bash
-# Terminal 1 — Mock GraphQL server (from repo root)
-CSV_PATH=./email_delivery_events.csv npm run mock
+Key files you'll modify:
+- NEW: `packages/support-common/src/auth/extractAuth.js`
+- NEW: `packages/support-common/src/util/rulesStore.js`
+- MODIFY: `packages/support-common/src/util/errors.js` (add errorResponse helper)
+- MODIFY: `packages/support-common/src/index.js` (new exports)
+- MODIFY: `services/support-api/src/lambdas/search.js` (use extractAuth, errorResponse)
+- MODIFY: `services/support-api/src/lambdas/timeline.js` (use extractAuth, errorResponse)
+- MODIFY: `services/support-api/src/lambdas/rules.js` (use rulesStore)
+- MODIFY: `packages/support-common/package.json` (add @aws-sdk/client-s3)
 
-# Terminal 2 — Support API
-cd support-api && npm run dev    # http://localhost:3000/api/v1
+## Context
+- Original task: Do a refactor of the support-api make it ready for prod and allow consumption for the graphql endpoint also the api is supposed to live inside a cloud function
+- Phase scope: Handler Refactoring — shared auth extraction, S3 rules storage, DRY error handling, updated exports
+- Workspace: /tmp/notif-lambdas-phases/phase-c
+- Branch: phase-c-handlers
+- Dependencies satisfied: Phase A (config.js exists in this worktree)
+- Patterns from prior phases: check progress.txt for Phase A learnings
 
-# Terminal 3 — UI
-cd ui && npm run dev             # http://localhost:5173 (proxies /api → :3000)
-```
-
-Env setup: `cp support-api/.env.example support-api/.env` (set `AUTH_MODE=none`).
-
-## Testing
-
-```bash
-cd support-api && npm test       # All workspaces
-```
-
-- `packages/support-common`: 64+ classifier unit tests (v1 + v2)
-- `services/support-api`: 13+ API integration tests (nock-mocked GraphQL)
-
-## Package Managers
-
-- **Root**: yarn (`yarn.lock`)
-- **support-api/**: npm workspaces (`package-lock.json`)
-- **ui/**: npm (`package-lock.json`)
-
-Do not mix — use `yarn` for root deps, `npm` inside `support-api/` and `ui/`.
+## Task (repeated)
+Read prd.json. Pick highest priority story where passes is false. Implement ONE story.
+Quality checks. Commit. Mark passes true. Append progress. Stop. The loop handles iteration.

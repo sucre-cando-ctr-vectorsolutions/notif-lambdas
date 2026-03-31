@@ -2,58 +2,55 @@
 Started: 2026-03-31T17:23:12Z
 ---
 
-## 2026-03-31 - US-A01
-- Created centralized config module at packages/support-common/src/util/config.js
-- Exports frozen config object with sections: graphql, auth, guardrails, app, server
-- Type coercion for numeric values (port, timeoutMs, maxRecipients, etc.)
-- Production guards for OKTA_ISSUER and GRAPHQL_SECRET_ARN
-- Safe defaults for test/development mode
-- Files changed: packages/support-common/src/util/config.js (new)
-- **Learnings:**
-  - Pre-existing v2 evaluator test failures (15 tests) and 1 api.spec.js v2 test failure exist in the baseline
-  - CJS pattern: 'use strict' at top, module.exports at bottom
-  - Env vars read at module load time (top-level const) is the existing pattern
+## Codebase Patterns
+- CJS throughout support-api/: `'use strict'` + `require()` + `module.exports`
+- Lambda handlers return `{ statusCode, body: JSON.stringify(...) }`
+- Error handling pattern: `errorResponse(requestId, err)` (new, replaces toErrorResponse + stringify)
+- Auth extraction: `extractTokenPayload(event)` checks authorizer context first, falls back to JWT verify
+- Config module (Phase A): `require('support-common/src/util/config')` — frozen object, central env-var reader
+- Pre-existing test failures: v2 evaluator.spec.js (8 failures) and 1 api.spec.js v2 test — the v2 rule engine returns UNKNOWN for many cases
 ---
 
-## 2026-03-31 - US-A02
-- Added 11 unit tests in test/config.spec.js covering config module and AUTH_MODE production guard
-- Tests verify: frozen config, all sections, type coercion, CORS parsing, production guards
-- Production guard already implemented in US-A01's config.js — this story adds verification
-- Files changed: packages/support-common/test/config.spec.js (new)
+## 2026-03-31 - US-C01
+- Created `packages/support-common/src/auth/extractAuth.js` with `extractTokenPayload(event)`
+- Updated `services/support-api/src/lambdas/search.js` to use extractTokenPayload
+- Updated `services/support-api/src/lambdas/timeline.js` to use extractTokenPayload
+- Removed ~15-line duplicated auth blocks from both handlers
 - **Learnings:**
-  - jest.isolateModules is needed to get fresh require() for config module per test
-  - Must delete env vars explicitly when testing defaults (they persist from api.spec.js setup)
+  - The lambdaAdapter in routes.js already serializes tokenPayload into event.requestContext.authorizer, so extractAuth handles both string and object forms
+  - search.js still imports assertTenantAccess from oktaJwt (separate concern)
 ---
 
-## 2026-03-31 - US-A03
-- Created health.js Lambda handler at services/support-api/src/lambdas/health.js
-- Returns { statusCode: 200, body: { status: 'ok', timestamp: ISO } }
-- No auth required (no verifyToken call)
-- Added GET /health route to routes.js without authMiddleware
-- Files changed: services/support-api/src/lambdas/health.js (new), services/support-api/src/express/routes.js (modified)
+## 2026-03-31 - US-C02
+- Created `packages/support-common/src/util/rulesStore.js` with getRules(), putRules(), clearCache()
+- Added `@aws-sdk/client-s3` to `packages/support-common/package.json`
+- Rewrote `services/support-api/src/lambdas/rules.js` to use rulesStore instead of direct fs
+- S3 client is lazily initialized (only created on first use)
+- In-memory cache cleared on putRules() so next getRules() fetches fresh
+- Filesystem fallback when RULES_BUCKET not set
 - **Learnings:**
-  - Health route uses same adapt() pattern as other handlers
-  - Route registered before auth-protected routes
+  - rulesStore reads config.app.rulesBucket and config.app.rulesKey (from Phase A's config module)
+  - Validation of rules structure (version, entryNode, nodes array) moved into putRules()
+  - `require('@aws-sdk/client-s3')` is done lazily inside functions to avoid import errors when not installed
 ---
 
-## 2026-03-31 - US-A04
-- Updated search.js: APPLICATION_ID now from config.app.applicationId
-- Updated rules.js: RULES_PATH now from config.app.rulesPath (added rulesPath to config module)
-- Updated timeline.js: imported config module (no direct env reads existed, but establishes pattern)
-- No direct process.env reads remain in any handler file
-- Files changed: services/support-api/src/lambdas/search.js, rules.js, timeline.js, packages/support-common/src/util/config.js
+## 2026-03-31 - US-C03
+- Added `errorResponse(requestId, error)` to `packages/support-common/src/util/errors.js`
+- Updated search.js: 4 catch blocks simplified from 2-line pattern to `return errorResponse(...)`
+- Updated timeline.js: 4 catch blocks + 1 inline error simplified
+- Updated rules.js: 2 catch blocks + 1 405 response simplified
 - **Learnings:**
-  - rules.js had a filesystem-based RULES_PATH not originally in config — added app.rulesPath
-  - timeline.js had no process.env reads to replace, but import added for consistency
+  - errorResponse wraps toErrorResponse + JSON.stringify into one call
+  - toErrorResponse still exported for routes.js Express middleware (which needs the object form, not stringified)
 ---
 
-## 2026-03-31 - US-A05
-- Added Express middleware in server.js for security headers on all responses
-- Created securityHeaders.js with shared SECURITY_HEADERS constant and withSecurityHeaders() utility
-- Updated lambdaAdapter.js to apply security headers from Lambda responses to Express
-- Headers verified: X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Cache-Control: no-store
-- Files changed: services/support-api/src/express/server.js, services/support-api/src/express/lambdaAdapter.js, packages/support-common/src/util/securityHeaders.js (new)
+## 2026-03-31 - US-C04
+- Updated `packages/support-common/src/index.js` with three new exports:
+  - `extractTokenPayload` from auth/extractAuth
+  - `rulesStore` from util/rulesStore
+  - `config` from util/config
+- All existing exports preserved
 - **Learnings:**
-  - Express middleware covers Express path, lambdaAdapter covers adapter path
-  - securityHeaders.js provides both constant and wrapper function for flexibility
+  - extractTokenPayload exported as a direct function reference, not a module object
+  - rulesStore exported as a module object (getRules, putRules, clearCache)
 ---
