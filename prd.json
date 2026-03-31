@@ -61,7 +61,7 @@
         "S3 path tests with mocked @aws-sdk/client-s3"
       ],
       "priority": 5,
-      "passes": false
+      "passes": true
     },
     {
       "id": "US-E06",
