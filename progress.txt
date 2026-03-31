@@ -1,0 +1,59 @@
+# Phase Progress Log
+Started: 2026-03-31T17:23:12Z
+---
+
+## 2026-03-31 - US-A01
+- Created centralized config module at packages/support-common/src/util/config.js
+- Exports frozen config object with sections: graphql, auth, guardrails, app, server
+- Type coercion for numeric values (port, timeoutMs, maxRecipients, etc.)
+- Production guards for OKTA_ISSUER and GRAPHQL_SECRET_ARN
+- Safe defaults for test/development mode
+- Files changed: packages/support-common/src/util/config.js (new)
+- **Learnings:**
+  - Pre-existing v2 evaluator test failures (15 tests) and 1 api.spec.js v2 test failure exist in the baseline
+  - CJS pattern: 'use strict' at top, module.exports at bottom
+  - Env vars read at module load time (top-level const) is the existing pattern
+---
+
+## 2026-03-31 - US-A02
+- Added 11 unit tests in test/config.spec.js covering config module and AUTH_MODE production guard
+- Tests verify: frozen config, all sections, type coercion, CORS parsing, production guards
+- Production guard already implemented in US-A01's config.js — this story adds verification
+- Files changed: packages/support-common/test/config.spec.js (new)
+- **Learnings:**
+  - jest.isolateModules is needed to get fresh require() for config module per test
+  - Must delete env vars explicitly when testing defaults (they persist from api.spec.js setup)
+---
+
+## 2026-03-31 - US-A03
+- Created health.js Lambda handler at services/support-api/src/lambdas/health.js
+- Returns { statusCode: 200, body: { status: 'ok', timestamp: ISO } }
+- No auth required (no verifyToken call)
+- Added GET /health route to routes.js without authMiddleware
+- Files changed: services/support-api/src/lambdas/health.js (new), services/support-api/src/express/routes.js (modified)
+- **Learnings:**
+  - Health route uses same adapt() pattern as other handlers
+  - Route registered before auth-protected routes
+---
+
+## 2026-03-31 - US-A04
+- Updated search.js: APPLICATION_ID now from config.app.applicationId
+- Updated rules.js: RULES_PATH now from config.app.rulesPath (added rulesPath to config module)
+- Updated timeline.js: imported config module (no direct env reads existed, but establishes pattern)
+- No direct process.env reads remain in any handler file
+- Files changed: services/support-api/src/lambdas/search.js, rules.js, timeline.js, packages/support-common/src/util/config.js
+- **Learnings:**
+  - rules.js had a filesystem-based RULES_PATH not originally in config — added app.rulesPath
+  - timeline.js had no process.env reads to replace, but import added for consistency
+---
+
+## 2026-03-31 - US-A05
+- Added Express middleware in server.js for security headers on all responses
+- Created securityHeaders.js with shared SECURITY_HEADERS constant and withSecurityHeaders() utility
+- Updated lambdaAdapter.js to apply security headers from Lambda responses to Express
+- Headers verified: X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Cache-Control: no-store
+- Files changed: services/support-api/src/express/server.js, services/support-api/src/express/lambdaAdapter.js, packages/support-common/src/util/securityHeaders.js (new)
+- **Learnings:**
+  - Express middleware covers Express path, lambdaAdapter covers adapter path
+  - securityHeaders.js provides both constant and wrapper function for flexibility
+---
